@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { AgentEvent } from '@motion-studio/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { GeminiAcpRunner } from '../src/agent/gemini-acp-runner.ts';
 
@@ -16,7 +17,7 @@ describe('GeminiAcpRunner', () => {
   it('initializes ACP, creates a session, streams text and completes a prompt', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-'));
     dirs.push(cwd);
-    const events: Array<{ kind: string; text?: string; sessionId?: string }> = [];
+    const events: AgentEvent[] = [];
     const run = new GeminiAcpRunner([process.execPath, FAKE]).start(
       { cwd, prompt: 'Say hello' },
       (event) => events.push(event),
