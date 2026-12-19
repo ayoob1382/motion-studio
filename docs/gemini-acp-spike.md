@@ -50,3 +50,12 @@ Before this backend can be enabled, all of these must be implemented and tested:
 
 A successful ACP handshake alone is not evidence that the production backend is
 safe or compatible.
+
+## Transport implementation status
+
+The branch now contains a dependency-free `AcpConnection` transport and focused
+unit tests for request/response correlation, inbound client requests, notifications,
+connection shutdown, and malformed frames. It is intentionally transport-only:
+it does not grant tool permissions, proxy filesystem access, map Motion Studio
+policy, or start a production job. The Gemini backend remains unavailable for
+selection until those controls and the runner integration are complete.
