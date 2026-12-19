@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
+import { isAbsolute } from 'node:path';
 import { AcpConnection, type AcpNotification, type AcpRequest } from './acp-connection.ts';
 import type { AgentRun, AgentRunner, AgentTurnRequest } from './runner.ts';
 import type { AgentEvent } from '@motion-studio/shared';
@@ -17,10 +18,13 @@ function readJobMcpServers(path: string | undefined): AcpMcpServer[] {
     throw new Error('Invalid Motion Studio MCP configuration: expected an mcpServers object');
   }
   const entries = Object.entries(parsed.mcpServers as Record<string, unknown>);
+  if (entries.length > 1 || (entries.length === 1 && entries[0]?.[0] !== 'studio')) {
+    throw new Error('Gemini ACP accepts only the launcher-scoped studio MCP server');
+  }
   return entries.map(([name, value]) => {
     if (!value || typeof value !== 'object') throw new Error('Invalid MCP server configuration: ' + name);
     const server = value as { type?: unknown; command?: unknown; args?: unknown; env?: unknown };
-    if (server.type !== 'stdio' || typeof server.command !== 'string' || !server.command || !Array.isArray(server.args) || !server.args.every((x) => typeof x === 'string') || !server.env || typeof server.env !== 'object' || Array.isArray(server.env)) {
+    if (name !== 'studio' || server.type !== 'stdio' || typeof server.command !== 'string' || !isAbsolute(server.command) || !Array.isArray(server.args) || !server.args.every((x) => typeof x === 'string') || !server.env || typeof server.env !== 'object' || Array.isArray(server.env)) {
       throw new Error('Unsupported MCP server configuration: ' + name + '; only validated stdio servers are accepted');
     }
     const env = Object.entries(server.env as Record<string, unknown>).map(([key, val]) => {
