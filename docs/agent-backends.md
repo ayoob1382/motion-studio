@@ -78,7 +78,7 @@ There is no backend choice in Settings yet: `startServer` creates `ClaudeCodeRun
 
 ## Gemini ACP experiment (not production-selectable)
 
-`GeminiAcpRunner` implements the ACP lifecycle and basic normalized event mapping. It can pass the private, launcher-generated `studio` MCP server to ACP v1, but accepts only that named stdio server and forwards its job-scoped tool allowlist and token-file path. It advertises no native filesystem or terminal client capabilities and rejects native permission requests. The runner still refuses Claude-specific sandbox settings and session forks. Until approval mapping, sandbox parity, usage/account decoupling, and live Gemini integration tests are complete, the platform must keep Claude Code as its default backend.
+`GeminiAcpRunner` implements the ACP lifecycle and basic normalized event mapping. It can pass the private, launcher-generated `studio` MCP server to ACP v1, but accepts only that named stdio server and forwards its job-scoped tool allowlist and token-file path. It advertises no native filesystem or terminal client capabilities and rejects native permission requests. The runner still refuses Claude-specific sandbox settings and session forks. Provider account-lease separation is now implemented, but approval mapping, sandbox-policy parity, usage accounting for Gemini, and live Gemini integration tests remain incomplete. The platform must keep Claude Code as its default backend.
 
 
 ### Provider-specific account leases
