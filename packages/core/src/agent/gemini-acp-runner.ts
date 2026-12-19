@@ -158,8 +158,9 @@ export class GeminiAcpRunner implements AgentRunner {
         const session = isValidSessionId(req.resumeSessionId)
           ? await connection.request<AcpSessionResult>('session/load', { sessionId: req.resumeSessionId, cwd: req.cwd, mcpServers: [] }, timeout)
           : await connection.request<AcpSessionResult>('session/new', { cwd: req.cwd, mcpServers: [], ...(req.addDirs?.length ? { additionalDirectories: req.addDirs } : {}) }, timeout);
-        if (typeof session.sessionId !== 'string' || !session.sessionId) throw new Error('Gemini ACP returned no session ID');
-        sessionId = session.sessionId;
+        const resolvedSessionId = session.sessionId ?? req.resumeSessionId;
+        if (typeof resolvedSessionId !== 'string' || !resolvedSessionId) throw new Error('Gemini ACP returned no session ID');
+        sessionId = resolvedSessionId;
         emit({ kind: 'session', sessionId, ...(req.model ? { model: req.model } : {}) });
         if (cancelled) return;
         promptResult = await connection.request<AcpPromptResult>('session/prompt', {
