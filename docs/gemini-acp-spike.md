@@ -48,7 +48,7 @@ Before this backend can be enabled, all of these must be implemented and tested:
    `--yolo` or silently drop deny rules.
 6. Decouple Claude account leasing, usage accounting and Doctor checks from the
    runner before selecting Gemini in the platform.
-7. Add fake-agent protocol tests and run the complete CI matrix.
+7. Complete the fake-agent protocol coverage and run the complete CI matrix. Initial fake-agent tests are now written, but neither local test execution nor a GitHub Actions run has been verified.
 
 A successful ACP handshake alone is not evidence that the production backend is
 safe or compatible.
