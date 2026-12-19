@@ -175,7 +175,7 @@ export class GeminiAcpRunner implements AgentRunner {
 
     const onRequest = async (request: AcpRequest) => {
       // No tool can be authorized until the Motion Studio approval broker is mapped.
-      if (request.method === 'session/request_permission') return { outcome: 'cancelled' };
+      if (request.method === 'session/request_permission') return { outcome: { outcome: 'cancelled' } };
       throw new Error(`Unsupported ACP client request: ${request.method}`);
     };
 
