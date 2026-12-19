@@ -10,7 +10,8 @@ rl.on('line', (line) => {
     const servers = message.params?.mcpServers ?? [];
     const studio = servers.find((server) => server.name === 'studio');
     const hasTokenFile = studio?.env?.some((item) => item.name === 'MOTION_STUDIO_BRIDGE_TOKEN_FILE' && item.value === 'private-token-file') ?? false;
-    send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'fake-session-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `MCP:${studio?.name ?? 'none'}:${hasTokenFile}` } } } });
+    const hasJobAllowlist = studio?.env?.some((item) => item.name === 'MOTION_STUDIO_TOOLS' && item.value === 'read_file') ?? false;
+    send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'fake-session-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `MCP:${studio?.name ?? 'none'}:${hasTokenFile}:${hasJobAllowlist}` } } } });
     send({ jsonrpc: '2.0', id: message.id, result: { sessionId: 'fake-session-1' } });
   } else if (message.method === 'session/load') {
     send({ jsonrpc: '2.0', id: message.id, result: {} });
