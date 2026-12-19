@@ -63,4 +63,40 @@ describe('AcpConnection', () => {
     agentOutput.write('not-json\n');
     expect(onProtocolError).toHaveBeenCalledWith(expect.objectContaining({ message: 'Invalid JSON from ACP agent' }), 'not-json');
   });
+
+  it('contains notification-handler exceptions and reports them as protocol errors', () => {
+    const onProtocolError = vi.fn();
+    setup({
+      onNotification: () => { throw new Error('consumer failed'); },
+      onProtocolError,
+    });
+    agentOutput.write(JSON.stringify({ jsonrpc: '2.0', method: 'session/update' }) + '\n');
+    expect(onProtocolError).toHaveBeenCalledWith(expect.objectContaining({ message: 'consumer failed' }), expect.any(String));
+    expect(connection.request('still-open').then(() => true, () => false)).resolves.toBe(false);
+  });
+
+  it('returns a JSON-RPC error when an inbound request handler rejects', async () => {
+    setup({ onRequest: async () => { throw new Error('permission handler failed'); } });
+    const output = new Promise<Record<string, unknown>>((resolve) => {
+      clientInput.once('data', (chunk) => resolve(JSON.parse(chunk.toString().trim())));
+    });
+    agentOutput.write(JSON.stringify({ jsonrpc: '2.0', id: 11, method: 'session/request_permission' }) + '\n');
+    await expect(output).resolves.toMatchObject({
+      jsonrpc: '2.0', id: 11,
+      error: { code: -32000, message: 'permission handler failed' },
+    });
+  });
+
+  it('rejects pending requests when either stdio stream errors', async () => {
+    setup();
+    const stdoutPending = connection.request('initialize', {}, 10_000);
+    agentOutput.emit('error', new Error('read failed'));
+    await expect(stdoutPending).rejects.toThrow('ACP stdout failed: read failed');
+
+    connection.close();
+    setup();
+    const stdinPending = connection.request('initialize', {}, 10_000);
+    clientInput.emit('error', new Error('write failed'));
+    await expect(stdinPending).rejects.toThrow('ACP stdin failed: write failed');
+  });
 });
