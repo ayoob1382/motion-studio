@@ -64,7 +64,7 @@ describe('AcpConnection', () => {
     expect(onProtocolError).toHaveBeenCalledWith(expect.objectContaining({ message: 'Invalid JSON from ACP agent' }), 'not-json');
   });
 
-  it('contains notification-handler exceptions and reports them as protocol errors', () => {
+  it('contains notification-handler exceptions and reports them as protocol errors', async () => {
     const onProtocolError = vi.fn();
     const { sendFromAgent } = setup({
       onNotification: () => { throw new Error('consumer failed'); },
