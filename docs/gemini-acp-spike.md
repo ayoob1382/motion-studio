@@ -170,14 +170,18 @@ The runner's deny response now uses the ACP v1 nested result shape:
 `{ outcome: { outcome: 'cancelled' } }`. The fake ACP child asserts the nested
 field, so the test catches accidental use of the older/incorrect flat shape.
 
-Do not yet use the MCP identity metadata described by the Gemini ACP guide as
-an authorization signal. An open Gemini CLI issue reports that, in CLI 0.62.0,
-`session/request_permission` did not populate structured MCP server/tool
-identity on the `toolCall`, despite the documented metadata path. A title
-substring is not a safe fallback. The runner therefore continues to cancel
-every native permission request until a real supported CLI version is tested
-and the request can be matched against the exact per-job allowlist. Even when
-metadata is present, it identifies a tool; it does not grant permission.
+The adapter now uses structured MCP identity metadata only as a strict routing
+gate, never as the sole authorization boundary: the registered `studio` server
+must match and its exact per-job allowlist must contain the tool. The server
+then independently enforces the allowlist and the authenticated bridge applies
+the job-specific checks and ApprovalBroker decisions. An open Gemini CLI issue
+reports that, in CLI 0.62.0, `session/request_permission` did not populate
+structured MCP server/tool identity on the `toolCall`, despite the documented
+metadata path. A title substring is not a safe fallback. The runner therefore
+cancels requests whose structured metadata is absent. Verify the exact Gemini
+CLI version and payload shape with a real integration probe before relying on
+this path in production. Even when metadata is present, it identifies a tool;
+it does not itself grant authority.
 
 This is why the existing MCP bridge `approve` tool is not simply reused as an
 ACP permission callback: it is an agent-invoked tool with a separate request
