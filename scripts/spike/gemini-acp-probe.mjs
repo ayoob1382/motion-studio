@@ -3,7 +3,7 @@
  * Motion Studio Gemini ACP transport probe.
  *
  * This is deliberately a protocol spike, not a production AgentRunner. It checks
- * that the installed Gemini CLI can initialize ACP, create/load a session, and
+ * that the installed Gemini CLI can initialize ACP, create or resume a session, and
  * receive the same private stdio MCP server configuration used by Motion Studio.
  *
  * Usage:
@@ -32,6 +32,7 @@ const arg = (name, fallback) => {
   return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
 };
 const prompt = arg('--prompt', 'Reply with a short greeting and do not modify any files.');
+const resumeSessionId = arg('--resume-session', null);
 const cwd = process.cwd();
 const timeoutMs = Number(process.env.MOTION_STUDIO_ACP_TIMEOUT_MS) || 120_000;
 
@@ -133,9 +134,11 @@ async function main() {
       clientCapabilities: {},
     });
     console.error(`[gemini-acp] initialized: protocol=${initialized.protocolVersion}`);
-    const created = await request('session/new', { cwd, mcpServers });
-    activeSessionId = created.sessionId;
-    console.error(`[gemini-acp] session created: ${activeSessionId}`);
+    const created = resumeSessionId
+      ? await request('session/load', { cwd, sessionId: resumeSessionId, mcpServers })
+      : await request('session/new', { cwd, mcpServers });
+    activeSessionId = created.sessionId ?? resumeSessionId;
+    console.error(`[gemini-acp] session ${resumeSessionId ? 'resumed' : 'created'}: ${activeSessionId}`);
     console.error(`[gemini-acp] MCP servers attached: ${mcpServers.map((x) => x.name).join(', ') || '(none)'}`);
     const result = await request('session/prompt', {
       sessionId: activeSessionId,
