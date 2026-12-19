@@ -217,10 +217,11 @@ export class GeminiAcpRunner implements AgentRunner {
         sessionId = resolvedSessionId;
         emit({ kind: 'session', sessionId, ...(req.model ? { model: req.model } : {}) });
         if (cancelled) return;
-        // A full agent turn can legitimately run much longer than ACP setup calls (rendering, tool chains, etc.).\n        // Keep handshake/session requests bounded by requestTimeoutMs, but give the prompt its own turn budget.\n        promptResult = await connection.request<AcpPromptResult>('session/prompt', {
+        // A full agent turn can legitimately run much longer than ACP setup calls (rendering, tool chains, etc.).
+        // Keep handshake/session requests bounded by requestTimeoutMs, but give the prompt its own turn budget.\n        promptResult = await connection.request<AcpPromptResult>('session/prompt', {
           sessionId,
           prompt: [{ type: 'text', text: req.prompt }],
-        }, timeout);
+        }, this.opts.turnTimeoutMs ?? 15 * 60_000);
         if (cancelled) return;
         const reason = promptResult.stopReason;
         if (reason === 'end_turn' || reason === 'max_tokens' || reason === 'max_turn_requests') {
