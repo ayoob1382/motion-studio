@@ -103,3 +103,39 @@ The fake-agent suite now also sends a native `session/request_permission` reques
 ### Fail-closed policy gate (December 2026)
 
 The Gemini ACP runner now refuses not only Claude sandbox settings, but also any non-empty launcher `allowedTools`, `disallowedTools`, or `addDirs` policy inputs. These values cannot be treated as advisory: ignoring an allowlist, denylist, or extra read root would silently weaken Motion Studio's per-job access policy. The runner therefore starts only when these inputs are absent/empty. The `studio` MCP server remains separately restricted to the launcher-generated per-job allowlist. This is a security gate, not a claim of policy parity; production runs remain blocked until native Gemini tool permissions and filesystem/network restrictions are mapped and tested.
+
+
+### Long-running ACP prompts (December 2026)
+
+ACP setup requests (initialize and session creation/loading) keep the short
+`requestTimeoutMs` budget. A full `session/prompt` now has a separate
+`turnTimeoutMs` budget (default: 15 minutes), because a creative agent turn can
+include multiple tool calls and rendering work and should not be failed merely
+because it outlives the handshake timeout. The fake-agent suite includes a
+delayed prompt that exceeds the setup timeout and must still complete. This
+covers timeout separation only; it does not verify a live Gemini render.
+
+### Gemini policy-engine research (December 2026)
+
+The current Gemini CLI documentation describes a TOML policy engine with
+`allow`, `deny`, and `ask_user` decisions, including command matching and
+MCP-server-specific rules. ACP permission requests for MCP tools include
+`toolCall._meta['gemini-cli'].mcp.server_name` and `tool_name`; these fields
+can identify the registered server and tool without trusting the display title.
+This gives us a concrete path to investigate for a future approval adapter.
+
+There are important gaps, so this is not yet a policy translation:
+- Gemini's documentation says workspace-level policy files are currently
+  non-functional; per-run policies therefore need a supported, isolated
+  supplemental/admin policy mechanism, not a project file the agent can alter.
+- Gemini's policy engine governs tool calls, but it does not by itself prove
+  equivalence with Motion Studio's path-level protected-file rules, secret
+  scanning, server-deny paths, network controls, or Claude sandbox filesystem
+  restrictions.
+- ACP MCP metadata identifies the source tool; it does not authorize it.
+  The runner must still check the exact launcher allowlist and route approvals
+  through Motion Studio's existing broker. Unknown tools and all unrepresented
+  policies remain denied.
+
+Sources reviewed: Gemini CLI Policy Engine documentation and Gemini CLI ACP
+Mode documentation (official docs, accessed 2026-12-20).
