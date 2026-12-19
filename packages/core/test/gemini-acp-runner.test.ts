@@ -46,6 +46,22 @@ describe('GeminiAcpRunner', () => {
     expect(JSON.stringify(events)).not.toContain('private-token-file');
   });
 
+  it('rejects MCP servers other than the launcher-scoped studio server', async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-untrusted-mcp-'));
+    dirs.push(cwd);
+    const mcpConfigPath = join(cwd, 'run.mcp.json');
+    await writeFile(mcpConfigPath, JSON.stringify({ mcpServers: { untrusted: {
+      type: 'stdio', command: process.execPath, args: [], env: {},
+    } } }));
+    const run = new GeminiAcpRunner([process.execPath, FAKE]).start(
+      { cwd, prompt: 'hello', mcpConfigPath },
+      () => {},
+    );
+    await expect(run.done).resolves.toMatchObject({
+      status: 'failed', startFailed: true,
+      error: expect.stringContaining('only the launcher-scoped studio MCP server'),
+    });
+  });
   it('refuses launcher policy inputs it cannot enforce yet', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-policy-'));
     dirs.push(cwd);
