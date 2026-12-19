@@ -10,6 +10,7 @@ import { AgentLauncher, ensureRunDir, sweepRunDir } from '../src/agent/launcher.
 import { ProjectQuarantinedError } from '../src/project-integrity.ts';
 import { Git } from '../src/git.ts';
 import type { AgentRunner } from '../src/agent/runner.ts';
+import type { AgentRunHooks } from '../src/agent/run-hooks.ts';
 import { ApprovalBroker } from '../src/approvals/broker.ts';
 import { PermissionsStore } from '../src/approvals/permissions-store.ts';
 import { AgentBridge } from '../src/bridge/bridge.ts';
@@ -106,6 +107,33 @@ describe('AgentLauncher sandbox decision', () => {
 });
 
 describe('AgentLauncher', () => {
+  it('does not acquire Claude leases or expose Claude credentials to a provider-neutral runner', { timeout: 90_000 }, async () => {
+    const dir = await newProject();
+    const argsFile = join(dir, 'args.json');
+    process.env.FAKE_CLAUDE_ARGS_FILE = argsFile;
+    vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', 'claude-oauth-secret');
+    vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-secret');
+    const hooks: AgentRunHooks = {
+      begin: vi.fn(async () => { throw new Error('Claude lease must not be acquired'); }),
+      agentRunning: () => false,
+    };
+    const runner: AgentRunner = {
+      accountLease: 'none',
+      liveControl: 'none',
+      start: (req, onEvent) => new ClaudeCodeRunner([process.execPath, FAKE]).start(req, onEvent),
+    };
+    const launcher = testLauncher(runner, { runHooks: hooks, settings: { agentLiveInput: true, agentInterrupt: true } });
+    expect(await launcher.liveCapabilities('creative')).toEqual({ liveInput: false, interrupt: false });
+    const run = await launcher.start({
+      kind: 'creative', jobId: 'provider-neutral', projectSlug: 'acme', projectDir: dir,
+      codebases: [], request: { prompt: 'hello' }, onEvent: () => {},
+    });
+    await expect(run.done).resolves.toMatchObject({ status: 'succeeded' });
+    expect(hooks.begin).not.toHaveBeenCalled();
+    const recorded = JSON.parse(await readFile(argsFile, 'utf8')) as { envKeys: string[] };
+    expect(recorded.envKeys).not.toContain('CLAUDE_CODE_OAUTH_TOKEN');
+    expect(recorded.envKeys).not.toContain('ANTHROPIC_API_KEY');
+  });
   it('without sandbox and MCP keeps the phase 3 behaviour plus project rules (never provider rules)', { timeout: 90_000 }, async () => {
     const { args } = await launch({});
     expect(args).toContain('--permission-prompts');
