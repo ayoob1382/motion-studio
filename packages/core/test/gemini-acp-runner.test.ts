@@ -42,7 +42,7 @@ describe('GeminiAcpRunner', () => {
       (event) => events.push(event),
     );
     await expect(run.done).resolves.toMatchObject({ status: 'succeeded' });
-    expect(events).toContainEqual({ kind: 'text', text: 'MCP:studio:true' });
+    expect(events).toContainEqual({ kind: 'text', text: 'MCP:studio:true:true' });
     expect(JSON.stringify(events)).not.toContain('private-token-file');
   });
 
