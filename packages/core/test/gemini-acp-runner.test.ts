@@ -34,6 +34,21 @@ describe('GeminiAcpRunner', () => {
     expect(events).toContainEqual({ kind: 'result', ok: true, sessionId: 'fake-session-1' });
   });
 
+  it('allows a full agent turn to outlive the shorter ACP handshake timeout', async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-long-turn-'));
+    dirs.push(cwd);
+    const events: AgentEvent[] = [];
+    const run = new GeminiAcpRunner([process.execPath, FAKE], {
+      requestTimeoutMs: 100,
+      turnTimeoutMs: 1000,
+    }).start(
+      { cwd, prompt: 'slow-prompt' },
+      (event) => events.push(event),
+    );
+    await expect(run.done).resolves.toMatchObject({ status: 'succeeded', sessionId: 'fake-session-1' });
+    expect(events).toContainEqual({ kind: 'text', text: 'Slow prompt completed' });
+  });
+
   it('rejects native ACP permission requests instead of auto-approving tools', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-permission-'));
     dirs.push(cwd);
