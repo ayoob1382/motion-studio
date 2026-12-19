@@ -290,7 +290,7 @@ export class AgentLauncher {
    */
   async liveCapabilities(kind: AgentJobKind, read?: WorkspaceSettings): Promise<{ liveInput: boolean; interrupt: boolean }> {
     const settings = read ?? await this.deps.settings();
-    if (!LIVE_JOB_KINDS.has(kind) || !(settings.agentLiveInput || settings.agentInterrupt)) return { liveInput: false, interrupt: false };
+    if (this.deps.runner.liveControl === 'none' || !LIVE_JOB_KINDS.has(kind) || !(settings.agentLiveInput || settings.agentInterrupt)) return { liveInput: false, interrupt: false };
     const c = capabilitiesFor(await this.deps.claudeVersion?.().catch(() => null) ?? null, { liveInput: settings.agentLiveInput, interrupt: settings.agentInterrupt });
     return { liveInput: c.liveInput, interrupt: c.interrupt };
   }
@@ -626,7 +626,7 @@ export class AgentLauncher {
           ...AGENT_UNSET_ENV,
           ...(this.deps.requireSandbox ? Object.keys(process.env).filter((k) => SERVER_ENV_PREFIXES.some((p) => k.startsWith(p))) : []),
           // Ruling T6-A: nor any server-level variable that would route or sign Claude in elsewhere.
-          ...(lease ? [...CLAUDE_AUTH_ENV, ...claudeRoutingEnv()].filter((k) => !(k in lease!.env)) : []),
+          ...(this.deps.runner.accountLease === 'none' ? [...CLAUDE_AUTH_ENV] : lease ? [...CLAUDE_AUTH_ENV, ...claudeRoutingEnv()].filter((k) => !(k in lease!.env)) : []),
         ],
         ...(capabilities ? { capabilities } : {}),
         ...(this.deps.userSettingsOnly ? { settingSources: ['user'] } : {}),
