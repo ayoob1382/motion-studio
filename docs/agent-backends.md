@@ -70,3 +70,8 @@ The principle is that nothing outside `agent/` knows which agent is behind it. A
 - add a test with a fake executable, like `packages/core/test/fixtures/fake-claude.mjs`, and a check in the Doctor (`doctor.ts`).
 
 There is no backend choice in Settings yet: `startServer` creates `ClaudeCodeRunner` directly, so a second backend also requires that wiring.
+
+
+## Gemini ACP experiment (not production-selectable)
+
+`GeminiAcpRunner` implements the ACP lifecycle and basic normalized event mapping. It can pass the private, launcher-generated `studio` MCP server to ACP v1, but accepts only that named stdio server and forwards its job-scoped tool allowlist and token-file path. It advertises no native filesystem or terminal client capabilities and rejects native permission requests. The runner still refuses Claude-specific sandbox settings and session forks. Until approval mapping, sandbox parity, usage/account decoupling, and live Gemini integration tests are complete, the platform must keep Claude Code as its default backend.
