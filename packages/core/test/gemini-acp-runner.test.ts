@@ -56,7 +56,7 @@ describe('GeminiAcpRunner', () => {
     } } }));
     const events: AgentEvent[] = [];
     const run = new GeminiAcpRunner([process.execPath, FAKE]).start(
-      { cwd, prompt: 'Use the provided studio tools', mcpConfigPath, permissionPromptTool: 'mcp__studio__approve', allowedTools: ['Read'] },
+      { cwd, prompt: 'Use the provided studio tools', mcpConfigPath, permissionPromptTool: 'mcp__studio__approve' },
       (event) => events.push(event),
     );
     await expect(run.done).resolves.toMatchObject({ status: 'succeeded' });
@@ -80,6 +80,26 @@ describe('GeminiAcpRunner', () => {
       error: expect.stringContaining('only the launcher-scoped studio MCP server'),
     });
   });
+  it('refuses all native tool grants, denials and extra read roots until policy parity exists', async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-policy-rules-'));
+    dirs.push(cwd);
+    for (const policy of [
+      { allowedTools: ['Read'] },
+      { disallowedTools: ['Write'] },
+      { addDirs: [join(cwd, 'linked-codebase')] },
+    ]) {
+      const run = new GeminiAcpRunner([process.execPath, FAKE]).start(
+        { cwd, prompt: 'hello', ...policy },
+        () => {},
+      );
+      await expect(run.done).resolves.toMatchObject({
+        status: 'failed',
+        startFailed: true,
+        error: expect.stringMatching(/allowed tool rules|denied tool rules|additional read directories/),
+      });
+    }
+  });
+
   it('refuses launcher policy inputs it cannot enforce yet', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-policy-'));
     dirs.push(cwd);
