@@ -183,7 +183,7 @@ export class GeminiAcpRunner implements AgentRunner {
         const message = error instanceof Error ? error.message : String(error);
         if (!settled) {
           emit({ kind: 'result', ok: false, ...(sessionId ? { sessionId } : {}), error: message });
-          finish({ status: 'failed', error, startFailed: !sessionId } as { status: 'failed'; error: string; startFailed?: boolean });
+          finish({ status: 'failed', error: message, startFailed: !sessionId });
         }
       }
     })();
