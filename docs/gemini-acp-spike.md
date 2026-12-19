@@ -98,3 +98,8 @@ This does **not** make Gemini a production backend yet: Claude-specific `setting
 ## Native ACP permission requests
 
 The fake-agent suite now also sends a native `session/request_permission` request for a shell command and asserts the runner responds with `outcome: cancelled`; the command text is not forwarded as an approved tool action. This is intentionally a deny-only safety behavior, not an implementation of Motion Studio's interactive approval broker. Native filesystem/terminal tools remain unavailable until policy parity and an explicit approval bridge are implemented.
+
+
+### Fail-closed policy gate (December 2026)
+
+The Gemini ACP runner now refuses not only Claude sandbox settings, but also any non-empty launcher `allowedTools`, `disallowedTools`, or `addDirs` policy inputs. These values cannot be treated as advisory: ignoring an allowlist, denylist, or extra read root would silently weaken Motion Studio's per-job access policy. The runner therefore starts only when these inputs are absent/empty. The `studio` MCP server remains separately restricted to the launcher-generated per-job allowlist. This is a security gate, not a claim of policy parity; production runs remain blocked until native Gemini tool permissions and filesystem/network restrictions are mapped and tested.
