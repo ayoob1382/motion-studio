@@ -95,6 +95,25 @@ describe('GeminiAcpRunner', () => {
     expect(events).toContainEqual({ kind: 'text', text: 'PERMISSION:cancelled' });
   });
 
+  it('denies MCP requests for unlisted tools and other servers', async () => {
+    for (const prompt of ['mcp-permission-unlisted', 'mcp-permission-other-server']) {
+      const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-mcp-invalid-'));
+      dirs.push(cwd);
+      const mcpConfigPath = join(cwd, 'run.mcp.json');
+      await writeFile(mcpConfigPath, JSON.stringify({ mcpServers: { studio: {
+        type: 'stdio', command: process.execPath, args: [FAKE],
+        env: { MOTION_STUDIO_BRIDGE_TOKEN_FILE: 'private-token-file', MOTION_STUDIO_TOOLS: 'report_progress' },
+      } } }));
+      const events: AgentEvent[] = [];
+      const run = new GeminiAcpRunner([process.execPath, FAKE]).start(
+        { cwd, prompt, mcpConfigPath },
+        (event) => events.push(event),
+      );
+      await expect(run.done).resolves.toMatchObject({ status: 'succeeded' });
+      expect(events).toContainEqual({ kind: 'text', text: 'PERMISSION:cancelled' });
+    }
+  });
+
   it('passes only the launcher-generated job MCP server through ACP without exposing its token-file value in events', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-mcp-'));
     dirs.push(cwd);
