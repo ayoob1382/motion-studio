@@ -12,7 +12,7 @@ describe('AcpConnection', () => {
     agentOutput = new PassThrough();
     // Client writes to clientInput; agentOutput carries agent-to-client frames.
     connection = new AcpConnection(agentOutput, clientInput, handlers);
-    return { sendFromAgent: (message: unknown) => agentOutput.write(JSON.stringify(message) + '\\n') };
+    return { sendFromAgent: (message: unknown) => agentOutput.write(JSON.stringify(message) + '\n') };
   }
 
   afterEach(() => {
@@ -26,7 +26,7 @@ describe('AcpConnection', () => {
     const response = connection.request<{ sessionId: string }>('session/new', { cwd: '/tmp' });
     // The transport writes to clientInput, so mirror its outgoing frame to the test's response stream.
     const request = await new Promise<Record<string, unknown>>((resolve) => {
-      let buffer = ''; clientInput.on('data', (chunk) => { buffer += chunk.toString(); const line = buffer.split('\\n')[0]; if (line) resolve(JSON.parse(line)); });
+      let buffer = ''; clientInput.on('data', (chunk) => { buffer += chunk.toString(); const line = buffer.split('\n')[0]; if (line) resolve(JSON.parse(line)); });
     });
     sendFromAgent({ jsonrpc: '2.0', id: request.id, result: { sessionId: 's-1' } });
     await expect(response).resolves.toEqual({ sessionId: 's-1' });
@@ -36,9 +36,9 @@ describe('AcpConnection', () => {
     const handler = vi.fn(async () => ({ outcome: 'accepted' }));
     setup({ onRequest: handler });
     const output = new Promise<Record<string, unknown>>((resolve) => {
-      let buffer = ''; clientInput.on('data', (chunk) => { buffer += chunk.toString(); const line = buffer.split('\\n')[0]; if (line) resolve(JSON.parse(line)); });
+      let buffer = ''; clientInput.on('data', (chunk) => { buffer += chunk.toString(); const line = buffer.split('\n')[0]; if (line) resolve(JSON.parse(line)); });
     });
-    agentOutput.write(JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'session/request_permission', params: {} }) + '\\n');
+    agentOutput.write(JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'session/request_permission', params: {} }) + '\n');
     await expect(output).resolves.toEqual({ jsonrpc: '2.0', id: 9, result: { outcome: 'accepted' } });
     expect(handler).toHaveBeenCalledWith(expect.objectContaining({ id: 9, method: 'session/request_permission' }));
   });
@@ -46,7 +46,7 @@ describe('AcpConnection', () => {
   it('dispatches notifications without treating them as requests', () => {
     const onNotification = vi.fn();
     setup({ onNotification });
-    agentOutput.write(JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { update: { sessionUpdate: 'agent_message_chunk' } } }) + '\\n');
+    agentOutput.write(JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { update: { sessionUpdate: 'agent_message_chunk' } } }) + '\n');
     expect(onNotification).toHaveBeenCalledWith(expect.objectContaining({ method: 'session/update' }));
   });
 
@@ -60,7 +60,7 @@ describe('AcpConnection', () => {
   it('reports malformed agent output and ignores it', () => {
     const onProtocolError = vi.fn();
     setup({ onProtocolError });
-    agentOutput.write('not-json\\n');
+    agentOutput.write('not-json\n');
     expect(onProtocolError).toHaveBeenCalledWith(expect.objectContaining({ message: 'Invalid JSON from ACP agent' }), 'not-json');
   });
 });
