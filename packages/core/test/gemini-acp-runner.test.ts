@@ -67,7 +67,7 @@ describe('GeminiAcpRunner', () => {
     const mcpConfigPath = join(cwd, 'run.mcp.json');
     await writeFile(mcpConfigPath, JSON.stringify({ mcpServers: { studio: {
       type: 'stdio', command: process.execPath, args: [FAKE],
-      env: { MOTION_STUDIO_BRIDGE_TOKEN_FILE: 'private-token-file', MOTION_STUDIO_TOOLS: 'read_file' },
+      env: { MOTION_STUDIO_BRIDGE_TOKEN_FILE: 'private-token-file', MOTION_STUDIO_TOOLS: 'report_progress' },
     } } }));
     const events: AgentEvent[] = [];
     const run = new GeminiAcpRunner([process.execPath, FAKE]).start(
@@ -84,7 +84,7 @@ describe('GeminiAcpRunner', () => {
     const mcpConfigPath = join(cwd, 'run.mcp.json');
     await writeFile(mcpConfigPath, JSON.stringify({ mcpServers: { studio: {
       type: 'stdio', command: process.execPath, args: [FAKE],
-      env: { MOTION_STUDIO_BRIDGE_TOKEN_FILE: 'private-token-file', MOTION_STUDIO_TOOLS: 'read_file' },
+      env: { MOTION_STUDIO_BRIDGE_TOKEN_FILE: 'private-token-file', MOTION_STUDIO_TOOLS: 'report_progress' },
     } } }));
     const events: AgentEvent[] = [];
     const run = new GeminiAcpRunner([process.execPath, FAKE]).start(
@@ -101,7 +101,7 @@ describe('GeminiAcpRunner', () => {
     const mcpConfigPath = join(cwd, 'run.mcp.json');
     await writeFile(mcpConfigPath, JSON.stringify({ mcpServers: { studio: {
       type: 'stdio', command: process.execPath, args: [FAKE],
-      env: { MOTION_STUDIO_BRIDGE_TOKEN_FILE: 'private-token-file', MOTION_STUDIO_TOOLS: 'read_file' },
+      env: { MOTION_STUDIO_BRIDGE_TOKEN_FILE: 'private-token-file', MOTION_STUDIO_TOOLS: 'report_progress' },
     } } }));
     const events: AgentEvent[] = [];
     const run = new GeminiAcpRunner([process.execPath, FAKE]).start(
