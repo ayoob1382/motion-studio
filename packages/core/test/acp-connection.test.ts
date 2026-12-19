@@ -66,13 +66,19 @@ describe('AcpConnection', () => {
 
   it('contains notification-handler exceptions and reports them as protocol errors', () => {
     const onProtocolError = vi.fn();
-    setup({
+    const { sendFromAgent } = setup({
       onNotification: () => { throw new Error('consumer failed'); },
       onProtocolError,
     });
     agentOutput.write(JSON.stringify({ jsonrpc: '2.0', method: 'session/update' }) + '\n');
     expect(onProtocolError).toHaveBeenCalledWith(expect.objectContaining({ message: 'consumer failed' }), expect.any(String));
-    expect(connection.request('still-open').then(() => true, () => false)).resolves.toBe(false);
+    const outgoing = new Promise<Record<string, unknown>>((resolve) => {
+      clientInput.once('data', (chunk) => resolve(JSON.parse(chunk.toString().trim())));
+    });
+    const response = connection.request('still-open');
+    const request = await outgoing;
+    sendFromAgent({ jsonrpc: '2.0', id: request.id, result: 'ok' });
+    await expect(response).resolves.toBe('ok');
   });
 
   it('returns a JSON-RPC error when an inbound request handler rejects', async () => {
