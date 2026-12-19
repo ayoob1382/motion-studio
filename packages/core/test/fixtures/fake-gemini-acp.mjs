@@ -16,8 +16,17 @@ rl.on('line', (line) => {
   } else if (message.method === 'session/load') {
     send({ jsonrpc: '2.0', id: message.id, result: {} });
   } else if (message.method === 'session/prompt') {
-    send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'fake-session-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Hello from fake ACP' } } } });
+    if (message.params?.prompt?.[0]?.text === 'permission-check') {
+      send({ jsonrpc: '2.0', id: 'fake-permission-1', method: 'session/request_permission', params: {
+        sessionId: 'fake-session-1', toolCall: { toolCallId: 'tool-1', title: 'run_shell_command', kind: 'execute', rawInput: { command: 'echo unsafe' } },
+        options: [{ optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' }, { optionId: 'reject', name: 'Reject', kind: 'reject_once' }],
+      } });
+    } else {
+      send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'fake-session-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Hello from fake ACP' } } } });
+    }
     send({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'end_turn' } });
+  } else if (message.id === 'fake-permission-1') {
+    send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'fake-session-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `PERMISSION:${message.result?.outcome ?? 'missing'}` } } } });
   } else if (message.method === 'session/cancel') {
     send({ jsonrpc: '2.0', id: message.id, result: {} });
   }
