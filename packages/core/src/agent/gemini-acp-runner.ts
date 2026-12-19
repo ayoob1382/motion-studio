@@ -7,7 +7,7 @@ import type { AgentEvent } from '@motion-studio/shared';
 
 type AcpPromptResult = { stopReason?: string };
 type AcpSessionResult = { sessionId?: string };
-type AcpMcpServer = { name: string; command: string; args: string[]; env: { name: string; value: string }[] };
+type AcpMcpServer = { name: string; command: string; args: string[]; env: { name: string; value: string }[]; tools: Set<string> };
 
 function readJobMcpServers(path: string | undefined): AcpMcpServer[] {
   if (!path) return [];
@@ -31,7 +31,15 @@ function readJobMcpServers(path: string | undefined): AcpMcpServer[] {
       if (!key || typeof val !== 'string') throw new Error('Invalid environment entry in MCP server: ' + name);
       return { name: key, value: val };
     });
-    return { name, command: server.command, args: server.args as string[], env };
+    const toolList = env.find((item) => item.name === 'MOTION_STUDIO_TOOLS')?.value;
+    if (typeof toolList !== 'string') throw new Error('Launcher-generated studio MCP config is missing MOTION_STUDIO_TOOLS');
+    const tools = toolList.split(',').map((item) => item.trim()).filter(Boolean);
+    if (tools.some((tool) => !/^[a-z][a-z0-9_]{0,63}$/.test(tool)) || new Set(tools).size !== tools.length) {
+      throw new Error('Launcher-generated studio MCP config contains an invalid tool allowlist');
+    }
+    // The MCP server always exposes approve for its own broker-mediated permission flow.
+    tools.push('approve');
+    return { name, command: server.command, args: server.args as string[], env, tools: new Set(tools) };
   });
 }
 
@@ -174,8 +182,25 @@ export class GeminiAcpRunner implements AgentRunner {
     };
 
     const onRequest = async (request: AcpRequest) => {
-      // No tool can be authorized until the Motion Studio approval broker is mapped.
-      if (request.method === 'session/request_permission') return { outcome: { outcome: 'cancelled' } };
+      if (request.method === 'session/request_permission') {
+        // ACP metadata is the only accepted identity source. Never infer a tool from its display title.
+        // The studio MCP server independently enforces this same launcher-generated allowlist and routes
+        // sensitive operations through Motion Studio's bridge/ApprovalBroker.
+        const params = request.params && typeof request.params === 'object' ? request.params as Record<string, unknown> : {};
+        const call = params.toolCall && typeof params.toolCall === 'object' ? params.toolCall as Record<string, unknown> : {};
+        const meta = call._meta && typeof call._meta === 'object' ? call._meta as Record<string, unknown> : {};
+        const gemini = meta['gemini-cli'] && typeof meta['gemini-cli'] === 'object' ? meta['gemini-cli'] as Record<string, unknown> : {};
+        const mcp = gemini.mcp && typeof gemini.mcp === 'object' ? gemini.mcp as Record<string, unknown> : {};
+        const serverName = mcp.server_name;
+        const toolName = mcp.tool_name;
+        const studio = mcpServers.find((server) => server.name === 'studio');
+        const options = Array.isArray(params.options) ? params.options as Array<Record<string, unknown>> : [];
+        const allow = options.find((option) => option.kind === 'allow_once' && typeof option.optionId === 'string' && option.optionId.length > 0);
+        if (serverName === 'studio' && typeof toolName === 'string' && studio?.tools.has(toolName) && allow) {
+          return { outcome: { outcome: 'selected', optionId: allow.optionId } };
+        }
+        return { outcome: { outcome: 'cancelled' } };
+      }
       throw new Error(`Unsupported ACP client request: ${request.method}`);
     };
 
