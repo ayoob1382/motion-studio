@@ -7,6 +7,10 @@ rl.on('line', (line) => {
   if (message.method === 'initialize') {
     send({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: 1, agentInfo: { name: 'fake-gemini', version: '1' }, agentCapabilities: { loadSession: true } } });
   } else if (message.method === 'session/new') {
+    const servers = message.params?.mcpServers ?? [];
+    const studio = servers.find((server) => server.name === 'studio');
+    const hasTokenFile = studio?.env?.some((item) => item.name === 'MOTION_STUDIO_BRIDGE_TOKEN_FILE' && item.value === 'private-token-file') ?? false;
+    send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'fake-session-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `MCP:${studio?.name ?? 'none'}:${hasTokenFile}` } } } });
     send({ jsonrpc: '2.0', id: message.id, result: { sessionId: 'fake-session-1' } });
   } else if (message.method === 'session/load') {
     send({ jsonrpc: '2.0', id: message.id, result: {} });
