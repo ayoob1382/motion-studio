@@ -298,6 +298,8 @@ export class AgentLauncher {
   async start(i: LaunchInput): Promise<AgentRun> {
     // Read first, inside the job's actor scope (the queue runs each job in it).
     const actor = this.deps.currentActor?.() ?? null;
+    // Claude account rotation is a provider-specific concern, not a prerequisite for every AgentRunner.
+    const runHooks = this.deps.runner.accountLease === 'none' ? undefined : this.deps.runHooks;
     // Decision 790, last line: every caller refuses a project or workspace folder whose path (or real path) has glob
     // characters before it gets here; with one, the protected-file rules below would not match (decision 780).
     await assertAgentFolders(i.projectDir, dirname(i.projectDir));
@@ -460,8 +462,8 @@ export class AgentLauncher {
     };
     try {
       // Before anything is held for the run (settings, bridge token): the lease may wait for an account's reset.
-      if (this.deps.runHooks) {
-        lease = await this.deps.runHooks.begin({
+      if (runHooks) {
+        lease = await runHooks.begin({
           jobId: i.jobId, kind: i.kind, projectSlug: i.projectSlug, projectDir: i.projectDir, creativeSlug: i.creativeSlug ?? null,
           ...(i.request.resumeSessionId ? { resumeSessionId: i.request.resumeSessionId } : {}),
           actor, signal: runSignal,
@@ -486,7 +488,7 @@ export class AgentLauncher {
           // Final review A-I2: on the server, this run's denied server data. The Read auto-approval keeps Claude Code's real
           // temp root (the routes' default, decision 2127).
           ...(runTmp ? { deniedRoots } : {}),
-          emit: this.deps.runHooks ? observed : i.onEvent, signal: abort.signal, ...(live ? { toolSignal: () => toolSignal } : {}), ...(i.validateComposition ? { validateComposition: i.validateComposition } : {}), ...(i.previewFrames ? { previewFrames: i.previewFrames } : {}),
+          emit: runHooks ? observed : i.onEvent, signal: abort.signal, ...(live ? { toolSignal: () => toolSignal } : {}), ...(i.validateComposition ? { validateComposition: i.validateComposition } : {}), ...(i.previewFrames ? { previewFrames: i.previewFrames } : {}),
           ...(i.submitLocalization ? { submitLocalization: i.submitLocalization } : {}),
           ...(i.kind === 'variant-directions' && i.submitVariantDirections ? { submitVariantDirections: i.submitVariantDirections } : {}),
           ...(i.locale ? { locale: i.locale } : {}), ...(i.addNotes ? { addNotes: i.addNotes } : {}),
