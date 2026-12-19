@@ -34,9 +34,11 @@ Before this backend can be enabled, all of these must be implemented and tested:
    tool start/result, text, usage, errors and final session identifiers.
 2. Route `session/request_permission` through the existing bridge approval
    endpoint. Map Gemini built-in tool names to Motion Studio's policy vocabulary;
-   unknown tools must be denied.
-3. Attach only the job-scoped `studio` MCP server and verify the exact tool
-   allowlist for every job kind.
+   unknown tools must be denied. (Still outstanding; native permission requests
+   are currently rejected.)
+3. Verify end-to-end that the launcher-generated `studio` MCP server exposes only
+   the exact tool allowlist for every job kind. The ACP handoff is implemented,
+   but the live Gemini-to-MCP execution path has not yet been tested.
 4. Preserve cancellation and process-tree cleanup; advertise live input and
    interrupt as unsupported until verified.
 5. Map sandbox policy. The existing `settings.sandbox`, protected paths,
@@ -56,8 +58,8 @@ safe or compatible.
 The branch now contains a dependency-free `AcpConnection` transport and focused
 unit tests for request/response correlation, inbound client requests, notifications,
 connection shutdown, and malformed frames. It is intentionally transport-only:
-it does not grant tool permissions, proxy filesystem access, map Motion Studio
-policy, or start a production job. The Gemini backend remains unavailable for
+it does not grant native tool permissions, proxy filesystem access, or map the
+Claude-specific sandbox policy. The Gemini backend remains unavailable for
 selection until those controls and the runner integration are complete.
 
 ## Experimental runner status
@@ -66,13 +68,17 @@ The branch now also contains `GeminiAcpRunner`, exported from the core package,
 plus a fake ACP child-process fixture and runner tests. The runner exercises the
 initialize → session/new or session/load → session/prompt lifecycle and translates
 basic text, tool-call, tool-result, session, and result updates into Motion Studio
-events.
+events. It also reads the launcher's private MCP config and passes only the
+`studio` stdio server to ACP, including its exact job-scoped `MOTION_STUDIO_TOOLS`
+allowlist and token-file path (never token contents).
 
 This is still a deliberately restricted experiment, not a selectable production
 backend:
-- it starts sessions with an empty MCP-server list;
-- it advertises no client filesystem or terminal capability;
-- every `session/request_permission` request is denied;
+- it accepts only the launcher-generated `studio` MCP server with an absolute
+  executable path;
+- it advertises no native filesystem or terminal capability;
+- every native `session/request_permission` request is denied;
+- Claude-specific sandbox settings and session forking fail closed;
 - it does not yet reproduce Motion Studio's path-level sandbox policy, approval
   broker, usage accounting, account rotation, or live-input/interrupt semantics.
 
