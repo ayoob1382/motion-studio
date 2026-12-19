@@ -34,6 +34,21 @@ export class GeminiAcpRunner implements AgentRunner {
   start(req: AgentTurnRequest, onEvent: (event: AgentEvent) => void): AgentRun {
     const [bin, ...prefix] = this.command;
     if (!bin) throw new Error('Gemini ACP command is empty');
+    const unsupported = [
+      req.mcpConfigPath ? 'MCP configuration' : null,
+      req.permissionPromptTool ? 'permission prompt tool' : null,
+      req.settings ? 'sandbox/settings policy' : null,
+      req.settingSources?.length ? 'setting sources' : null,
+      req.allowedTools?.length ? 'allowed tool rules' : null,
+      req.disallowedTools?.length ? 'denied tool rules' : null,
+      req.forkSession ? 'session forking' : null,
+    ].filter((value): value is string => value !== null);
+    if (unsupported.length) {
+      return {
+        done: Promise.resolve({ status: 'failed', error: `Gemini ACP adapter refuses this run because it cannot yet enforce: ${unsupported.join(', ')}.`, startFailed: true }),
+        cancel: () => {},
+      };
+    }
     let cwdIsDir = false;
     try { cwdIsDir = statSync(req.cwd).isDirectory(); } catch { /* returned as a start failure */ }
     if (!cwdIsDir) {
