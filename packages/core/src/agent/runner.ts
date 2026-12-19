@@ -110,5 +110,9 @@ export type AgentRunHandle = AgentRun;
 
 /** Agent-neutral contract; ClaudeCodeRunner is the first implementation. */
 export interface AgentRunner {
+  /** Provider account lifecycle: unset keeps the legacy Claude lease behavior; 'none' skips Claude account leasing. */
+  readonly accountLease?: 'claude' | 'none';
+  /** Live controls: unset uses the legacy Claude-version probe; 'none' disables live input and interrupt for this backend. */
+  readonly liveControl?: 'claude-versioned' | 'none';
   start(req: AgentTurnRequest, onEvent: (e: AgentEvent) => void): AgentRun;
 }
