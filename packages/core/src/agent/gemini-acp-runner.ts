@@ -60,7 +60,7 @@ export class GeminiAcpRunner implements AgentRunner {
   readonly liveControl = 'none' as const;
   constructor(
     private readonly command: string[] = ['gemini'],
-    private readonly opts: { killGraceMs?: number; requestTimeoutMs?: number; spawn?: typeof spawn } = {},
+    private readonly opts: { killGraceMs?: number; requestTimeoutMs?: number; turnTimeoutMs?: number; spawn?: typeof spawn } = {},
   ) {}
 
   start(req: AgentTurnRequest, onEvent: (event: AgentEvent) => void): AgentRun {
@@ -217,7 +217,7 @@ export class GeminiAcpRunner implements AgentRunner {
         sessionId = resolvedSessionId;
         emit({ kind: 'session', sessionId, ...(req.model ? { model: req.model } : {}) });
         if (cancelled) return;
-        promptResult = await connection.request<AcpPromptResult>('session/prompt', {
+        // A full agent turn can legitimately run much longer than ACP setup calls (rendering, tool chains, etc.).\n        // Keep handshake/session requests bounded by requestTimeoutMs, but give the prompt its own turn budget.\n        promptResult = await connection.request<AcpPromptResult>('session/prompt', {
           sessionId,
           prompt: [{ type: 'text', text: req.prompt }],
         }, timeout);
