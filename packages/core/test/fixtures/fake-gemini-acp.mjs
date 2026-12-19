@@ -1,0 +1,19 @@
+import { createInterface } from 'node:readline';
+const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
+const send = (value) => process.stdout.write(JSON.stringify(value) + '\n');
+rl.on('line', (line) => {
+  let message;
+  try { message = JSON.parse(line); } catch { process.exitCode = 2; return; }
+  if (message.method === 'initialize') {
+    send({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: 1, agentInfo: { name: 'fake-gemini', version: '1' }, agentCapabilities: { loadSession: true } } });
+  } else if (message.method === 'session/new') {
+    send({ jsonrpc: '2.0', id: message.id, result: { sessionId: 'fake-session-1' } });
+  } else if (message.method === 'session/load') {
+    send({ jsonrpc: '2.0', id: message.id, result: {} });
+  } else if (message.method === 'session/prompt') {
+    send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'fake-session-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Hello from fake ACP' } } } });
+    send({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'end_turn' } });
+  } else if (message.method === 'session/cancel') {
+    send({ jsonrpc: '2.0', id: message.id, result: {} });
+  }
+});
