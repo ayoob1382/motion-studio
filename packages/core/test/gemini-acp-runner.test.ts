@@ -28,6 +28,20 @@ describe('GeminiAcpRunner', () => {
     expect(events).toContainEqual({ kind: 'result', ok: true, sessionId: 'fake-session-1' });
   });
 
+  it('refuses launcher policy inputs it cannot enforce yet', async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-policy-'));
+    dirs.push(cwd);
+    const run = new GeminiAcpRunner([process.execPath, FAKE]).start(
+      { cwd, prompt: 'hello', mcpConfigPath: '/private/run.mcp.json', allowedTools: ['Read'] },
+      () => {},
+    );
+    await expect(run.done).resolves.toMatchObject({
+      status: 'failed',
+      startFailed: true,
+      error: expect.stringContaining('MCP configuration'),
+    });
+  });
+
   it('fails closed when the project folder is missing', async () => {
     const run = new GeminiAcpRunner([process.execPath, FAKE]).start(
       { cwd: join(tmpdir(), 'does-not-exist-motion-studio'), prompt: 'hello' },
