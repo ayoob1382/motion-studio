@@ -5,7 +5,11 @@ Motion Studio does not talk to an agent directly: it goes through a neutral cont
 ## AgentRunner (`packages/core/src/agent/runner.ts`)
 
 ```ts
-interface AgentRunner { start(req: AgentTurnRequest, onEvent: (e: AgentEvent) => void): AgentRun }
+interface AgentRunner {
+  accountLease?: 'claude' | 'none';
+  liveControl?: 'claude-versioned' | 'none';
+  start(req: AgentTurnRequest, onEvent: (e: AgentEvent) => void): AgentRun;
+}
 interface AgentRun {
   done: Promise<AgentRunResult>; cancel(): void; killGroup?(): void;
   send?(msg: { text: string; clientId: string }): Promise<'written' | 'closed'>;      // Phase 13
@@ -79,4 +83,4 @@ There is no backend choice in Settings yet: `startServer` creates `ClaudeCodeRun
 
 ### Provider-specific account leases
 
-`AgentRunner.accountLease` is optional. When it is `'none'`, `AgentLauncher` does not acquire the platform's Claude account lease, does not attach Claude account event observers, and does not attempt Claude account rotation for that run. The default (unset) preserves the existing Claude Code behavior. `GeminiAcpRunner` declares `'none'`: Gemini CLI authenticates through its own Google sign-in and must not be blocked by the workspace's Claude account pool. This is only the account-lifecycle separation; it does not yet make Gemini a selectable production backend or establish sandbox-policy parity.
+`AgentRunner.accountLease` is optional. When it is `'none'`, `AgentLauncher` does not acquire the platform's Claude account lease, does not attach Claude account event observers, and does not attempt Claude account rotation for that run. The default (unset) preserves the existing Claude Code behavior. `GeminiAcpRunner` declares `'none'`: Gemini CLI authenticates through its own Google sign-in and must not be blocked by the workspace's Claude account pool. The launcher also strips Claude credential variables from this backend and disables Claude-version-based live controls, which Gemini ACP has not implemented. This is only provider-lifecycle separation; it does not yet make Gemini a selectable production backend or establish sandbox-policy parity.
