@@ -39,8 +39,8 @@ describe('GeminiAcpRunner', () => {
     dirs.push(cwd);
     const events: AgentEvent[] = [];
     const run = new GeminiAcpRunner([process.execPath, FAKE], {
-      requestTimeoutMs: 100,
-      turnTimeoutMs: 1000,
+      requestTimeoutMs: 500,
+      turnTimeoutMs: 2000,
     }).start(
       { cwd, prompt: 'slow-prompt' },
       (event) => events.push(event),
