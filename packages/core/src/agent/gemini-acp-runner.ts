@@ -223,5 +223,5 @@ export class GeminiAcpRunner implements AgentRunner {
 }
 
 function isValidSessionId(value: string | undefined): value is string {
-  return typeof value === 'string' && value.length > 0 && value.length <= 256 && !/[\\r\\n\\0]/.test(value);
+  return typeof value === 'string' && value.length > 0 && value.length <= 256 && !/[\r\n\0]/.test(value);
 }
