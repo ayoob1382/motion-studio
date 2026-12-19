@@ -1,11 +1,35 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { AcpConnection, type AcpNotification, type AcpRequest } from './acp-connection.ts';
 import type { AgentRun, AgentRunner, AgentTurnRequest } from './runner.ts';
 import type { AgentEvent } from '@motion-studio/shared';
 
 type AcpPromptResult = { stopReason?: string };
 type AcpSessionResult = { sessionId?: string };
+type AcpMcpServer = { name: string; command: string; args: string[]; env: { name: string; value: string }[] };
+
+function readJobMcpServers(path: string | undefined): AcpMcpServer[] {
+  if (!path) return [];
+  let parsed: unknown;
+  try { parsed = JSON.parse(readFileSync(path, 'utf8')); }
+  catch (error) { throw new Error('Cannot read the private Motion Studio MCP configuration: ' + (error instanceof Error ? error.message : String(error))); }
+  if (!parsed || typeof parsed !== 'object' || !('mcpServers' in parsed) || !parsed.mcpServers || typeof parsed.mcpServers !== 'object') {
+    throw new Error('Invalid Motion Studio MCP configuration: expected an mcpServers object');
+  }
+  const entries = Object.entries(parsed.mcpServers as Record<string, unknown>);
+  return entries.map(([name, value]) => {
+    if (!value || typeof value !== 'object') throw new Error('Invalid MCP server configuration: ' + name);
+    const server = value as { type?: unknown; command?: unknown; args?: unknown; env?: unknown };
+    if (server.type !== 'stdio' || typeof server.command !== 'string' || !server.command || !Array.isArray(server.args) || !server.args.every((x) => typeof x === 'string') || !server.env || typeof server.env !== 'object' || Array.isArray(server.env)) {
+      throw new Error('Unsupported MCP server configuration: ' + name + '; only validated stdio servers are accepted');
+    }
+    const env = Object.entries(server.env as Record<string, unknown>).map(([key, val]) => {
+      if (!key || typeof val !== 'string') throw new Error('Invalid environment entry in MCP server: ' + name);
+      return { name: key, value: val };
+    });
+    return { name, command: server.command, args: server.args as string[], env };
+  });
+}
 
 function textContent(value: unknown): string {
   if (typeof value === 'string') return value;
@@ -19,11 +43,11 @@ function textContent(value: unknown): string {
 /**
  * Experimental Gemini CLI ACP runner.
  *
- * Safety boundary: this first implementation advertises no filesystem or terminal
- * client capabilities, starts sessions without MCP servers, and rejects every
- * permission request. It is intentionally not wired into the platform default:
- * Motion Studio's policy/approval broker and job-scoped MCP allowlist still need
- * a protocol-level mapping before this runner can safely execute real jobs.
+ * Safety boundary: this implementation advertises no native filesystem or terminal
+ * capabilities. It attaches only the private, launcher-generated stdio MCP config;
+ * the MCP server enforces the job-specific tool allowlist. Native ACP permission
+ * requests are rejected. Claude-specific sandbox settings and session forking still
+ * fail closed, so this is not yet a production backend.
  */
 export class GeminiAcpRunner implements AgentRunner {
   constructor(
@@ -35,17 +59,21 @@ export class GeminiAcpRunner implements AgentRunner {
     const [bin, ...prefix] = this.command;
     if (!bin) throw new Error('Gemini ACP command is empty');
     const unsupported = [
-      req.mcpConfigPath ? 'MCP configuration' : null,
-      req.permissionPromptTool ? 'permission prompt tool' : null,
       req.settings ? 'sandbox/settings policy' : null,
       req.settingSources?.length ? 'setting sources' : null,
-      req.allowedTools?.length ? 'allowed tool rules' : null,
-      req.disallowedTools?.length ? 'denied tool rules' : null,
       req.forkSession ? 'session forking' : null,
     ].filter((value): value is string => value !== null);
     if (unsupported.length) {
       return {
         done: Promise.resolve({ status: 'failed', error: `Gemini ACP adapter refuses this run because it cannot yet enforce: ${unsupported.join(', ')}.`, startFailed: true }),
+        cancel: () => {},
+      };
+    }
+    let mcpServers: AcpMcpServer[];
+    try { mcpServers = readJobMcpServers(req.mcpConfigPath); }
+    catch (error) {
+      return {
+        done: Promise.resolve({ status: 'failed', error: error instanceof Error ? error.message : String(error), startFailed: true }),
         cancel: () => {},
       };
     }
@@ -171,8 +199,8 @@ export class GeminiAcpRunner implements AgentRunner {
         }, timeout);
         if (cancelled) return;
         const session = isValidSessionId(req.resumeSessionId)
-          ? await connection.request<AcpSessionResult>('session/load', { sessionId: req.resumeSessionId, cwd: req.cwd, mcpServers: [] }, timeout)
-          : await connection.request<AcpSessionResult>('session/new', { cwd: req.cwd, mcpServers: [], ...(req.addDirs?.length ? { additionalDirectories: req.addDirs } : {}) }, timeout);
+          ? await connection.request<AcpSessionResult>('session/load', { sessionId: req.resumeSessionId, cwd: req.cwd, mcpServers }, timeout)
+          : await connection.request<AcpSessionResult>('session/new', { cwd: req.cwd, mcpServers, ...(req.addDirs?.length ? { additionalDirectories: req.addDirs } : {}) }, timeout);
         const resolvedSessionId = session.sessionId ?? req.resumeSessionId;
         if (typeof resolvedSessionId !== 'string' || !resolvedSessionId) throw new Error('Gemini ACP returned no session ID');
         sessionId = resolvedSessionId;
