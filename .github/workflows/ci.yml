@@ -1,3 +1,4 @@
+# CI workflow; this comment-only change triggers the first run after Actions was enabled.
 name: CI
 
 on:
