@@ -61,6 +61,40 @@ describe('GeminiAcpRunner', () => {
     expect(events).toContainEqual({ kind: 'text', text: 'PERMISSION:cancelled' });
     expect(JSON.stringify(events)).not.toContain('echo unsafe');
   });
+  it('allows only an exactly identified studio MCP tool present in the job allowlist', async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-mcp-permission-'));
+    dirs.push(cwd);
+    const mcpConfigPath = join(cwd, 'run.mcp.json');
+    await writeFile(mcpConfigPath, JSON.stringify({ mcpServers: { studio: {
+      type: 'stdio', command: process.execPath, args: [FAKE],
+      env: { MOTION_STUDIO_BRIDGE_TOKEN_FILE: 'private-token-file', MOTION_STUDIO_TOOLS: 'read_file' },
+    } } }));
+    const events: AgentEvent[] = [];
+    const run = new GeminiAcpRunner([process.execPath, FAKE]).start(
+      { cwd, prompt: 'mcp-permission-check', mcpConfigPath },
+      (event) => events.push(event),
+    );
+    await expect(run.done).resolves.toMatchObject({ status: 'succeeded' });
+    expect(events).toContainEqual({ kind: 'text', text: 'PERMISSION:selected' });
+  });
+
+  it('denies MCP permission requests when structured server/tool metadata is missing', async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-mcp-no-meta-'));
+    dirs.push(cwd);
+    const mcpConfigPath = join(cwd, 'run.mcp.json');
+    await writeFile(mcpConfigPath, JSON.stringify({ mcpServers: { studio: {
+      type: 'stdio', command: process.execPath, args: [FAKE],
+      env: { MOTION_STUDIO_BRIDGE_TOKEN_FILE: 'private-token-file', MOTION_STUDIO_TOOLS: 'read_file' },
+    } } }));
+    const events: AgentEvent[] = [];
+    const run = new GeminiAcpRunner([process.execPath, FAKE]).start(
+      { cwd, prompt: 'mcp-permission-missing-meta', mcpConfigPath },
+      (event) => events.push(event),
+    );
+    await expect(run.done).resolves.toMatchObject({ status: 'succeeded' });
+    expect(events).toContainEqual({ kind: 'text', text: 'PERMISSION:cancelled' });
+  });
+
   it('passes only the launcher-generated job MCP server through ACP without exposing its token-file value in events', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-mcp-'));
     dirs.push(cwd);
