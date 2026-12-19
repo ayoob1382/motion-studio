@@ -25,7 +25,7 @@ rl.on('line', (line) => {
       setTimeout(() => {
         send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'fake-session-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Slow prompt completed' } } } });
         send({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'end_turn' } });
-      }, 180);
+      }, 700);
       return;
     } else {
       send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'fake-session-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Hello from fake ACP' } } } });
