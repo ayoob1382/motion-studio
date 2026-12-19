@@ -19,7 +19,7 @@ rl.on('line', (line) => {
     if (message.params?.prompt?.[0]?.text === 'permission-check' || message.params?.prompt?.[0]?.text === 'mcp-permission-check' || message.params?.prompt?.[0]?.text === 'mcp-permission-missing-meta') {
       const mode = message.params.prompt[0].text;
       const toolCall = { toolCallId: 'tool-1', title: mode === 'permission-check' ? 'run_shell_command' : 'MCP tool (studio)', kind: mode === 'permission-check' ? 'execute' : 'other', rawInput: mode === 'permission-check' ? { command: 'echo unsafe' } : { path: 'example.txt' } };
-      if (mode === 'mcp-permission-check') toolCall._meta = { 'gemini-cli': { mcp: { server_name: 'studio', tool_name: 'read_file' } } };
+      if (mode === 'mcp-permission-check') toolCall._meta = { 'gemini-cli': { mcp: { server_name: 'studio', tool_name: 'report_progress' } } };
       if (mode === 'mcp-permission-missing-meta') toolCall._meta = { 'gemini-cli': { mcp: { server_name: 'studio' } } };
       send({ jsonrpc: '2.0', id: 'fake-permission-1', method: 'session/request_permission', params: {
         sessionId: 'fake-session-1', toolCall,
