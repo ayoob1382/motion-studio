@@ -28,6 +28,18 @@ describe('GeminiAcpRunner', () => {
     expect(events).toContainEqual({ kind: 'result', ok: true, sessionId: 'fake-session-1' });
   });
 
+  it('rejects native ACP permission requests instead of auto-approving tools', async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-permission-'));
+    dirs.push(cwd);
+    const events: AgentEvent[] = [];
+    const run = new GeminiAcpRunner([process.execPath, FAKE]).start(
+      { cwd, prompt: 'permission-check' },
+      (event) => events.push(event),
+    );
+    await expect(run.done).resolves.toMatchObject({ status: 'succeeded' });
+    expect(events).toContainEqual({ kind: 'text', text: 'PERMISSION:cancelled' });
+    expect(JSON.stringify(events)).not.toContain('echo unsafe');
+  });
   it('passes only the launcher-generated job MCP server through ACP without exposing its token-file value in events', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-mcp-'));
     dirs.push(cwd);
