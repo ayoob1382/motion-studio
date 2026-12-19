@@ -50,9 +50,16 @@ export class AcpConnection {
     this.lines = createInterface({ input, crlfDelay: Infinity });
     this.lines.on('line', (line) => this.receive(line));
     this.lines.on('close', () => this.close(new Error('ACP stdout closed')));
+    input.on('error', (error) => this.close(new Error(`ACP stdout failed: ${error.message}`)));
+    output.on('error', (error) => this.close(new Error(`ACP stdin failed: ${error.message}`)));
   }
 
   private readonly onProtocolError: (error: Error, line?: string) => void;
+
+  /** A diagnostic callback must never be able to crash the runner's event loop. */
+  private reportProtocolError(error: Error, line?: string): void {
+    try { this.onProtocolError(error, line); } catch { /* diagnostics are isolated from the transport */ }
+  }
 
   request<T = unknown>(method: string, params?: unknown, timeoutMs = 30_000): Promise<T> {
     if (this.closed) return Promise.reject(new Error('ACP connection is closed'));
@@ -109,26 +116,35 @@ export class AcpConnection {
     try {
       message = JSON.parse(line) as Record<string, unknown>;
     } catch {
-      this.onProtocolError(new Error('Invalid JSON from ACP agent'), line);
+      this.reportProtocolError(new Error('Invalid JSON from ACP agent'), line);
       return;
     }
     if (message.jsonrpc !== '2.0') {
-      this.onProtocolError(new Error('Unsupported JSON-RPC version from ACP agent'), line);
+      this.reportProtocolError(new Error('Unsupported JSON-RPC version from ACP agent'), line);
       return;
     }
     if (message.method !== undefined && (typeof message.method !== 'string' || !message.method)) {
-      this.onProtocolError(new Error('Invalid ACP method'), line);
+      this.reportProtocolError(new Error('Invalid ACP method'), line);
       return;
     }
     if (typeof message.method === 'string') {
       if (message.id !== undefined && (typeof message.id === 'string' || typeof message.id === 'number')) {
         const request = message as unknown as AcpRequest;
         void Promise.resolve().then(() => this.onRequest(request)).then(
-          (result) => { if (!this.closed) this.respond(request.id, result); },
-          (error) => { if (!this.closed) this.respondError(request.id, -32000, error instanceof Error ? error.message : String(error)); },
+          (result) => {
+            if (this.closed) return;
+            try { this.respond(request.id, result); }
+            catch (error) { this.close(error instanceof Error ? error : new Error(String(error))); }
+          },
+          (error) => {
+            if (this.closed) return;
+            try { this.respondError(request.id, -32000, error instanceof Error ? error.message : String(error)); }
+            catch (writeError) { this.close(writeError instanceof Error ? writeError : new Error(String(writeError))); }
+          },
         );
       } else {
-        this.onNotification(message as unknown as AcpNotification);
+        try { this.onNotification(message as unknown as AcpNotification); }
+      catch (error) { this.reportProtocolError(error instanceof Error ? error : new Error(String(error)), line); }
       }
       return;
     }
@@ -145,6 +161,6 @@ export class AcpConnection {
       }
       return;
     }
-    this.onProtocolError(new Error('Unrecognized JSON-RPC message from ACP agent'), line);
+    this.reportProtocolError(new Error('Unrecognized JSON-RPC message from ACP agent'), line);
   }
 }
