@@ -59,3 +59,24 @@ connection shutdown, and malformed frames. It is intentionally transport-only:
 it does not grant tool permissions, proxy filesystem access, map Motion Studio
 policy, or start a production job. The Gemini backend remains unavailable for
 selection until those controls and the runner integration are complete.
+
+## Experimental runner status
+
+The branch now also contains `GeminiAcpRunner`, exported from the core package,
+plus a fake ACP child-process fixture and runner tests. The runner exercises the
+initialize → session/new or session/load → session/prompt lifecycle and translates
+basic text, tool-call, tool-result, session, and result updates into Motion Studio
+events.
+
+This is still a deliberately restricted experiment, not a selectable production
+backend:
+- it starts sessions with an empty MCP-server list;
+- it advertises no client filesystem or terminal capability;
+- every `session/request_permission` request is denied;
+- it does not yet reproduce Motion Studio's path-level sandbox policy, approval
+  broker, usage accounting, account rotation, or live-input/interrupt semantics.
+
+Do not switch the platform's default runner to this class until those controls are
+mapped and the real Gemini CLI has passed integration tests. The fake-agent tests
+exercise the protocol adapter only; they do not prove Gemini authentication,
+model execution, or sandbox parity.
