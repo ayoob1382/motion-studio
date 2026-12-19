@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,17 +28,35 @@ describe('GeminiAcpRunner', () => {
     expect(events).toContainEqual({ kind: 'result', ok: true, sessionId: 'fake-session-1' });
   });
 
+  it('passes only the launcher-generated job MCP server through ACP without exposing its token-file value in events', async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-mcp-'));
+    dirs.push(cwd);
+    const mcpConfigPath = join(cwd, 'run.mcp.json');
+    await writeFile(mcpConfigPath, JSON.stringify({ mcpServers: { studio: {
+      type: 'stdio', command: process.execPath, args: [FAKE],
+      env: { MOTION_STUDIO_BRIDGE_TOKEN_FILE: 'private-token-file', MOTION_STUDIO_TOOLS: 'read_file' },
+    } } }));
+    const events: AgentEvent[] = [];
+    const run = new GeminiAcpRunner([process.execPath, FAKE]).start(
+      { cwd, prompt: 'Use the provided studio tools', mcpConfigPath, permissionPromptTool: 'mcp__studio__approve', allowedTools: ['Read'] },
+      (event) => events.push(event),
+    );
+    await expect(run.done).resolves.toMatchObject({ status: 'succeeded' });
+    expect(events).toContainEqual({ kind: 'text', text: 'MCP:studio:true' });
+    expect(JSON.stringify(events)).not.toContain('private-token-file');
+  });
+
   it('refuses launcher policy inputs it cannot enforce yet', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-policy-'));
     dirs.push(cwd);
     const run = new GeminiAcpRunner([process.execPath, FAKE]).start(
-      { cwd, prompt: 'hello', mcpConfigPath: '/private/run.mcp.json', allowedTools: ['Read'] },
+      { cwd, prompt: 'hello', settings: { sandbox: { enabled: true } } },
       () => {},
     );
     await expect(run.done).resolves.toMatchObject({
       status: 'failed',
       startFailed: true,
-      error: expect.stringContaining('MCP configuration'),
+      error: expect.stringContaining('sandbox/settings policy'),
     });
   });
 
