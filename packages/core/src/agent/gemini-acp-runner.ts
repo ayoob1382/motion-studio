@@ -57,9 +57,10 @@ function textContent(value: unknown): string {
  *
  * Safety boundary: this implementation advertises no native filesystem or terminal
  * capabilities. It attaches only the private, launcher-generated stdio MCP config;
- * the MCP server enforces the job-specific tool allowlist. Native ACP permission
- * requests are rejected. Claude-specific sandbox settings and session forking still
- * fail closed, so this is not yet a production backend.
+ * the MCP server enforces the job-specific tool allowlist. Studio MCP permission
+ * requests require structured metadata matching that allowlist; native filesystem
+ * and terminal requests are rejected. Claude-specific sandbox settings and session
+ * forking still fail closed, so this is not yet a production backend.
  */
 export class GeminiAcpRunner implements AgentRunner {
   /** Gemini CLI uses its own Google sign-in; it must never acquire or rotate a Claude account lease. */
