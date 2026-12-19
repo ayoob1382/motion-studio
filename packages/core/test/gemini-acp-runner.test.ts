@@ -14,6 +14,12 @@ afterEach(async () => {
 });
 
 describe('GeminiAcpRunner', () => {
+  it('declares provider lifecycle capabilities independently of Claude', () => {
+    const runner = new GeminiAcpRunner([process.execPath, FAKE]);
+    expect(runner.accountLease).toBe('none');
+    expect(runner.liveControl).toBe('none');
+  });
+
   it('initializes ACP, creates a session, streams text and completes a prompt', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-'));
     dirs.push(cwd);
