@@ -141,6 +141,29 @@ Sources reviewed: Gemini CLI Policy Engine documentation and Gemini CLI ACP
 Mode documentation (official docs, accessed 2026-12-20).
 
 
+### Studio MCP permission gate (December 2026)
+
+The runner now handles one narrowly scoped ACP permission case: it selects an
+`allow_once` option only when Gemini supplies structured
+`toolCall._meta['gemini-cli'].mcp.server_name` and
+`tool_name` metadata identifying the registered `studio` MCP server
+and a tool present in the launcher's exact `MOTION_STUDIO_TOOLS` list.
+The `approve` bridge tool is also included because the MCP server always
+exposes it for Motion Studio's broker-mediated permission flow.
+
+This is not a blanket grant: the MCP server independently filters its advertised
+tools against the same per-job allowlist, and each call still passes through the
+authenticated bridge routes, which apply job-kind checks, protected-path checks,
+and ApprovalBroker decisions. Requests with missing/unknown metadata, another
+server, an unlisted tool, or no `allow_once` option are cancelled. Native
+Gemini filesystem and shell requests remain denied. The adapter never falls back
+to the display title to identify a tool.
+
+Fake-agent coverage now exercises both a valid allowlisted studio MCP request and
+a request missing structured metadata. This is protocol-level coverage only;
+the documented Gemini CLI metadata inconsistency still requires live-version
+verification before relying on this path in production.
+
 ### ACP v1 permission response and metadata caveat (December 2026)
 
 The runner's deny response now uses the ACP v1 nested result shape:
