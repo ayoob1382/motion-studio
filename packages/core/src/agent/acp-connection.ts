@@ -101,7 +101,7 @@ export class AcpConnection {
     if (this.closed || !this.output.writable || this.output.destroyed) {
       throw new Error('ACP stdin is closed');
     }
-    this.output.write(JSON.stringify(message) + '\\n');
+    this.output.write(JSON.stringify(message) + '\n');
   }
 
   private receive(line: string): void {
