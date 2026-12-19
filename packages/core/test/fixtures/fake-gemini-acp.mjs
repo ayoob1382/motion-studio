@@ -32,7 +32,7 @@ rl.on('line', (line) => {
     }
     send({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'end_turn' } });
   } else if (message.id === 'fake-permission-1') {
-    send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'fake-session-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `PERMISSION:${message.result?.outcome ?? 'missing'}` } } } });
+    send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'fake-session-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `PERMISSION:${message.result?.outcome?.outcome ?? 'missing'}` } } } });
   } else if (message.method === 'session/cancel') {
     send({ jsonrpc: '2.0', id: message.id, result: {} });
   }
