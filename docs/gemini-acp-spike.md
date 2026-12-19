@@ -139,3 +139,26 @@ There are important gaps, so this is not yet a policy translation:
 
 Sources reviewed: Gemini CLI Policy Engine documentation and Gemini CLI ACP
 Mode documentation (official docs, accessed 2026-12-20).
+
+
+### ACP v1 permission response and metadata caveat (December 2026)
+
+The runner's deny response now uses the ACP v1 nested result shape:
+`{ outcome: { outcome: 'cancelled' } }`. The fake ACP child asserts the nested
+field, so the test catches accidental use of the older/incorrect flat shape.
+
+Do not yet use the MCP identity metadata described by the Gemini ACP guide as
+an authorization signal. An open Gemini CLI issue reports that, in CLI 0.62.0,
+`session/request_permission` did not populate structured MCP server/tool
+identity on the `toolCall`, despite the documented metadata path. A title
+substring is not a safe fallback. The runner therefore continues to cancel
+every native permission request until a real supported CLI version is tested
+and the request can be matched against the exact per-job allowlist. Even when
+metadata is present, it identifies a tool; it does not grant permission.
+
+This is why the existing MCP bridge `approve` tool is not simply reused as an
+ACP permission callback: it is an agent-invoked tool with a separate request
+shape, whereas an ACP permission response must be sent to the original JSON-RPC
+request with a valid selected option or a cancellation outcome. A proper bridge
+must bind the pending ACP request to the existing ApprovalBroker request and
+resolve it from the user's decision; it must not let Gemini approve itself.
