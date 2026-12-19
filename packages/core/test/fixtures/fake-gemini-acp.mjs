@@ -16,11 +16,13 @@ rl.on('line', (line) => {
   } else if (message.method === 'session/load') {
     send({ jsonrpc: '2.0', id: message.id, result: {} });
   } else if (message.method === 'session/prompt') {
-    if (message.params?.prompt?.[0]?.text === 'permission-check' || message.params?.prompt?.[0]?.text === 'mcp-permission-check' || message.params?.prompt?.[0]?.text === 'mcp-permission-missing-meta') {
+    if (message.params?.prompt?.[0]?.text === 'permission-check' || message.params?.prompt?.[0]?.text === 'mcp-permission-check' || message.params?.prompt?.[0]?.text === 'mcp-permission-missing-meta' || message.params?.prompt?.[0]?.text === 'mcp-permission-unlisted' || message.params?.prompt?.[0]?.text === 'mcp-permission-other-server') {
       const mode = message.params.prompt[0].text;
       const toolCall = { toolCallId: 'tool-1', title: mode === 'permission-check' ? 'run_shell_command' : 'MCP tool (studio)', kind: mode === 'permission-check' ? 'execute' : 'other', rawInput: mode === 'permission-check' ? { command: 'echo unsafe' } : { path: 'example.txt' } };
       if (mode === 'mcp-permission-check') toolCall._meta = { 'gemini-cli': { mcp: { server_name: 'studio', tool_name: 'report_progress' } } };
       if (mode === 'mcp-permission-missing-meta') toolCall._meta = { 'gemini-cli': { mcp: { server_name: 'studio' } } };
+      if (mode === 'mcp-permission-unlisted') toolCall._meta = { 'gemini-cli': { mcp: { server_name: 'studio', tool_name: 'delete_project' } } };
+      if (mode === 'mcp-permission-other-server') toolCall._meta = { 'gemini-cli': { mcp: { server_name: 'other', tool_name: 'report_progress' } } };
       send({ jsonrpc: '2.0', id: 'fake-permission-1', method: 'session/request_permission', params: {
         sessionId: 'fake-session-1', toolCall,
         options: [{ optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' }, { optionId: 'reject', name: 'Reject', kind: 'reject_once' }],
