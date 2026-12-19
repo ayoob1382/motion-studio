@@ -54,6 +54,8 @@ function textContent(value: unknown): string {
  * fail closed, so this is not yet a production backend.
  */
 export class GeminiAcpRunner implements AgentRunner {
+  /** Gemini CLI uses its own Google sign-in; it must never acquire or rotate a Claude account lease. */
+  readonly accountLease = 'none' as const;
   constructor(
     private readonly command: string[] = ['gemini'],
     private readonly opts: { killGraceMs?: number; requestTimeoutMs?: number; spawn?: typeof spawn } = {},
