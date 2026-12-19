@@ -3,14 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AcpConnection } from '../src/agent/acp-connection.ts';
 
 describe('AcpConnection', () => {
-  let clientInput: PassThrough;
-  let agentOutput: PassThrough;
-  let connection: AcpConnection;
+  let clientInput!: PassThrough;
+  let agentOutput!: PassThrough;
+  let connection!: AcpConnection;
 
   function setup(handlers: ConstructorParameters<typeof AcpConnection>[2] = {}) {
     clientInput = new PassThrough();
     agentOutput = new PassThrough();
-    // Client writes to agentInput; agentOutput is what the client reads.
+    // Client writes to clientInput; agentOutput carries agent-to-client frames.
     connection = new AcpConnection(agentOutput, clientInput, handlers);
     return { sendFromAgent: (message: unknown) => agentOutput.write(JSON.stringify(message) + '\\n') };
   }
