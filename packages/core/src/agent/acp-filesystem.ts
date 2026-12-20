@@ -5,16 +5,16 @@ import type { AgentFilesystemPolicy } from './runner.ts';
 export type AcpFilesystemOperation = 'read' | 'write';
 
 function slash(path: string): string {
-  const normalized = path.split(String.fromCharCode(92)).join('/').replace(/\\/+$/, '');
-  return normalized.replace(/^([A-Za-z]):(?=\/|$)/, (_match, drive: string) => `/${drive.toLowerCase()}`) || '/';
+  const normalized = path.split(String.fromCharCode(92)).join('/').replace(/\/+$/, '');
+  return normalized.replace(/^([A-Za-z]):(?=\/|$)/, (_match, drive: string) => \`/\${drive.toLowerCase()}\`) || '/';
 }
 
-/** Match the escaped absolute-path globs emitted by codebases.ts (\ escapes literals, * and ** are wildcards). */
+/** Match escaped absolute-path globs emitted by codebases.ts (\\ escapes literals, * and ** are wildcards). */
 export function acpPathGlobMatches(pattern: string, candidate: string): boolean {
   let source = '^';
   for (let i = 0; i < pattern.length; i++) {
     const char = pattern[i]!;
-    if (char === '\\\\' && i + 1 < pattern.length) {
+    if (char === '\\' && i + 1 < pattern.length) {
       source += charEscape(pattern[++i]!);
     } else if (char === '*') {
       if (pattern[i + 1] === '*') {
@@ -39,7 +39,7 @@ export function acpPathGlobMatches(pattern: string, candidate: string): boolean 
 }
 
 function charEscape(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\\\$&');
+  return value.replace(/[.*+?^\${}()|[\]\\]/g, '\\$&');
 }
 
 function within(root: string, candidate: string): boolean {
@@ -76,7 +76,7 @@ async function canonicalDenyPath(path: string): Promise<string> {
 async function canonicalRoots(paths: string[]): Promise<string[]> {
   const roots: string[] = [];
   for (const path of paths) {
-    if (!isAbsolute(path) || /[\\0-\\x1f\\x7f]/.test(path)) throw new Error('Invalid filesystem policy root');
+    if (!isAbsolute(path) || /[\0-\x1f\x7f]/.test(path)) throw new Error('Invalid filesystem policy root');
     roots.push(await canonicalExisting(path));
   }
   return [...new Set(roots)];
@@ -92,7 +92,7 @@ export async function authorizeAcpFilesystemPath(
   operation: AcpFilesystemOperation,
   requestedPath: string,
 ): Promise<string> {
-  if (typeof requestedPath !== 'string' || !requestedPath || !isAbsolute(requestedPath) || /[\\0-\\x1f\\x7f]/.test(requestedPath)) {
+  if (typeof requestedPath !== 'string' || !requestedPath || !isAbsolute(requestedPath) || /[\0-\x1f\x7f]/.test(requestedPath)) {
     throw new Error('ACP filesystem path must be an absolute path without control characters');
   }
   if (!policy.projectRoot || !isAbsolute(policy.projectRoot)) throw new Error('Invalid filesystem policy project root');
@@ -111,7 +111,7 @@ export async function authorizeAcpFilesystemPath(
 
   const allowedRoots = await canonicalRoots(operation === 'read' ? policy.readRoots : policy.writeRoots);
   if (!allowedRoots.some((root) => within(root, candidate))) {
-    throw new Error(`ACP filesystem ${operation} is outside the job's allowed roots`);
+    throw new Error(\`ACP filesystem \${operation} is outside the job's allowed roots\`);
   }
 
   const denyFiles = operation === 'read' ? policy.denyReadFiles : policy.denyWriteFiles;
@@ -120,8 +120,8 @@ export async function authorizeAcpFilesystemPath(
     Promise.all(denyFiles.map(canonicalDenyPath)),
     Promise.all(denyDirs.map(canonicalDenyPath)),
   ]);
-  if (files.some((path) => path === candidate)) throw new Error(`ACP filesystem ${operation} is denied for this file`);
-  if (dirs.some((path) => within(path, candidate))) throw new Error(`ACP filesystem ${operation} is denied for this directory`);
+  if (files.some((path) => path === candidate)) throw new Error(\`ACP filesystem \${operation} is denied for this file\`);
+  if (dirs.some((path) => within(path, candidate))) throw new Error(\`ACP filesystem \${operation} is denied for this directory\`);
   if (operation === 'write' && policy.denyWriteGlobs.some((pattern) => acpPathGlobMatches(pattern, candidate))) {
     throw new Error('ACP filesystem write matches a protected path pattern');
   }
