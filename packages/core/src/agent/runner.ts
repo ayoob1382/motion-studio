@@ -1,5 +1,23 @@
 import type { AgentEvent, UsageRecord } from '@motion-studio/shared';
 
+export interface AgentFilesystemPolicy {
+  /** Canonical project root selected by the launcher (not a path supplied by the model). */
+  projectRoot: string;
+  /** Roots the ACP client may read. Every request must still be canonicalized and checked against deny rules. */
+  readRoots: string[];
+  /** Roots the ACP client may write. Empty means read-only. */
+  writeRoots: string[];
+  /** Explicit deny lists; deny always overrides an allowed root. */
+  denyReadFiles: string[];
+  denyReadDirs: string[];
+  denyWriteFiles: string[];
+  denyWriteDirs: string[];
+  /** Patterns that a future proxy must enforce exactly; unsupported patterns must fail closed. */
+  denyWriteGlobs: string[];
+  /** Network is a separate capability; this field never grants terminal access. */
+  allowNetwork: boolean;
+}
+
 export interface AgentTurnRequest {
   cwd: string;
   prompt: string;
@@ -7,6 +25,8 @@ export interface AgentTurnRequest {
   /** With resumeSessionId: continue in a new session branched from it (used to restart from a past version). */
   forkSession?: boolean;
   addDirs?: string[];
+  /** Host-generated provider-neutral filesystem policy. Never derive this from prompt/model output. */
+  filesystemPolicy?: AgentFilesystemPolicy;
   model?: string;
   /**
    * Decision 2066, point 3: the setting sources Claude Code loads (`--setting-sources`, comma-joined). Absent: all of them,
