@@ -5,7 +5,7 @@ import type { AgentFilesystemPolicy } from './runner.ts';
 export type AcpFilesystemOperation = 'read' | 'write';
 
 function slash(path: string): string {
-  return path.replace(/\\\\/g, '/').replace(/\\/+$/, '') || '/';
+  return path.replaceAll('\\\\', '/').replace(/\\/+$/, '') || '/';
 }
 
 /** Match the escaped absolute-path globs emitted by codebases.ts (\ escapes literals, * and ** are wildcards). */
