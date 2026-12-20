@@ -104,7 +104,7 @@ export function buildAgentFilesystemPolicy(i: PolicyInput): AgentFilesystemPolic
     denyReadDirs,
     denyWriteFiles: unique([...i.protectedFiles, ...(i.serverDeny?.files ?? [])]),
     denyWriteDirs: unique([...i.codebases, ...i.protectedDirs, ...(i.serverDeny?.dirs ?? []), ...(i.serverDeny?.toolDirs ?? [])]),
-    denyWriteGlobs: unique([...(i.protectedGlobs ?? []), ...(i.sandboxGlobs ?? [])]),
+    denyWriteGlobs: unique([...(i.protectedGlobs ?? [])]),
     allowNetwork: i.kind === 'creative' || i.kind === 'console',
   };
 }
