@@ -53,6 +53,9 @@ export class AcpConnection {
     input.on('error', (error) => this.close(new Error(`ACP stdout failed: ${error.message}`)));
     output.on('error', (error) => this.close(new Error(`ACP stdin failed: ${error.message}`)));
     this.lines = createInterface({ input, crlfDelay: Infinity });
+    // readline forwards input-stream failures through its own error event too.
+    // Handle that event explicitly so it cannot become an uncaught exception.
+    this.lines.on('error', (error) => this.close(new Error(`ACP stdout failed: ${error.message}`)));
     this.lines.on('line', (line) => this.receive(line));
     this.lines.on('close', () => this.close(new Error('ACP stdout closed')));
   }
