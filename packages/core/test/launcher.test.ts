@@ -846,7 +846,7 @@ describe('a brief session launch (decision 1421)', () => {
     const r = runner.runs[0]!;
     expect(r.req.disallowedTools).toEqual(expect.arrayContaining([`Read(/${escapeGlob(join(codebase, '.env'))})`, 'Bash', 'Grep', 'Edit']));
     expect(r.req.addDirs).toEqual([codebase]);
-    expect(r.req.filesystemPolicy).toMatchObject({ projectRoot: projectDir, readRoots: expect.arrayContaining([projectDir, codebase]), writeRoots: [] });
+    expect(r.req.filesystemPolicy).toMatchObject({ projectRoot: await realpath(projectDir), readRoots: expect.arrayContaining([projectDir, codebase]), writeRoots: [] });
     const cfg = JSON.parse(readFileSync(r.req.mcpConfigPath!, 'utf8'));
     expect(cfg.mcpServers.studio.env.MOTION_STUDIO_TOOLS).toBe('report_progress,read_brand_kit,list_formats,source_format,fill_brief');
     const ctx = bridge.resolve(readFileSync(cfg.mcpServers.studio.env.MOTION_STUDIO_BRIDGE_TOKEN_FILE, 'utf8'));
