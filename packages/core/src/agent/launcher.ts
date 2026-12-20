@@ -12,7 +12,7 @@ import type { AgentBridge, BridgeContext } from '../bridge/bridge.ts';
 import { codebaseHasGlobChars, findCodebaseSecrets, hasUnsafePathChars, ruleGlob } from '../codebases.ts';
 import { assertAgentFolders, CodedError } from '../workspace-store.ts';
 import { currentLocale, t } from '../i18n.ts';
-import { buildAgentPolicy, CACHE_DIR, sandboxPath, type AgentJobKind } from './policy.ts';
+import { buildAgentFilesystemPolicy, buildAgentPolicy, CACHE_DIR, sandboxPath, type AgentJobKind } from './policy.ts';
 import { CREATIVE_CORE_COPY_GLOB, CREATIVE_CORE_FILES, creativeCoreFiles, detachProtectedLinks, PROPOSAL_LOG } from './protected-links.ts';
 import { armTripwire, isEmptyCcWrites } from './run-tripwire.ts';
 import { listEntries, listGitEntries, listWorkingFolder, removeNewEmptyEntries, removeNewEmptyGitEntries, removeNewEmptyWorkingEntries } from './sandbox-leftovers.ts';
@@ -419,6 +419,17 @@ export class AgentLauncher {
       autoApproveSandboxed: autoApproveAtStart,
     });
     let policy = policyFor(serverDeny);
+    const filesystemPolicyFor = (deny: typeof serverDeny) => buildAgentFilesystemPolicy({
+      kind: i.kind, sandbox, projectDir: i.projectDir, ...(realDir !== i.projectDir ? { projectRealDir: realDir } : {}), home, configDir,
+      codebases, protectedFiles, protectedDirs, protectedGlobs: logGlobs, sandboxGlobs,
+      ...(secretsScan ? { codebaseSecrets: { files: secretsScan.files, dirs: secretsScan.dirs } } : {}),
+      brandWebsite: i.brandWebsite === true,
+      ...(i.kind === 'video-analysis' ? { readDirs: i.readDirs ?? [] } : {}),
+      ...(deny ? { serverDeny: deny } : {}),
+      extraDomains: settings.extraAllowedDomains, projectAllowRules: rules,
+      mcpTools: mcpOn ? studioTools.map((t) => `mcp__${MCP_SERVER}__${t}`) : [],
+      autoApproveSandboxed: autoApproveAtStart,
+    });
     const deniedRoots = (): string[] => (serverDeny ? [...serverDeny.dirs, ...serverDeny.files, ...(serverDeny.toolDirs ?? [])] : []);
 
     let token: string | null = null;
@@ -619,7 +630,7 @@ export class AgentLauncher {
       };
       const spawn = (request: LaunchInput['request']) => this.deps.runner.start({
         cwd: framesCwd ?? i.projectDir, ...request,
-        addDirs: policy.addDirs, allowedTools: policy.allowedTools, disallowedTools: policy.disallowedTools,
+        addDirs: policy.addDirs, filesystemPolicy: filesystemPolicyFor(serverDeny), allowedTools: policy.allowedTools, disallowedTools: policy.disallowedTools,
         ...(policy.settings ? { settings: policy.settings } : {}), ...mcp,
         env: { MCP_TOOL_TIMEOUT: '900000', ...policy.env, ...(runTmp ? { TMPDIR: shortTmp ?? runTmp, CLAUDE_CODE_TMPDIR: runTmp } : {}), ...lease?.env },
         unsetEnv: [
