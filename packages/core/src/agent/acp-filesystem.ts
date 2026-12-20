@@ -122,8 +122,19 @@ export async function authorizeAcpFilesystemPath(
   ]);
   if (files.some((path) => path === candidate)) throw new Error('ACP filesystem ' + operation + ' is denied for this file');
   if (dirs.some((path) => within(path, candidate))) throw new Error('ACP filesystem ' + operation + ' is denied for this directory');
-  if (operation === 'write' && policy.denyWriteGlobs.some((pattern) => acpPathGlobMatches(pattern, candidate))) {
-    throw new Error('ACP filesystem write matches a protected path pattern');
+  if (operation === 'write') {
+    // Resolve the project-root prefix in policy globs too. macOS commonly exposes
+    // /var through /private/var, so realpath(candidate) and the original glob
+    // otherwise refer to the same location using different absolute prefixes.
+    const projectRoot = await canonicalExisting(policy.projectRoot);
+    const protectedPath = (pattern: string): string => {
+      if (pattern === policy.projectRoot) return projectRoot;
+      const prefix = policy.projectRoot.endsWith(sep) ? policy.projectRoot : policy.projectRoot + sep;
+      return pattern.startsWith(prefix) ? projectRoot + pattern.slice(policy.projectRoot.length) : pattern;
+    };
+    if (policy.denyWriteGlobs.some((pattern) => acpPathGlobMatches(protectedPath(pattern), candidate))) {
+      throw new Error('ACP filesystem write matches a protected path pattern');
+    }
   }
   return candidate;
 }
