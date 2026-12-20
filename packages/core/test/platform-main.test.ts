@@ -256,6 +256,27 @@ describe('startPlatformServer', () => {
     await (await start({ adminEmail: undefined, requireAdminEmail: true })).close();
   });
 
+  it('uses an explicitly supplied provider-neutral runner for every workspace core without changing the Claude default', async () => {
+    const seen: ServerDeps[] = [];
+    const runner = {
+      accountLease: 'none' as const,
+      liveControl: 'none' as const,
+      start: () => ({ done: Promise.resolve({ status: 'cancelled' as const }), cancel: () => {} }),
+    };
+    const s = await start({ agentRunner: runner, buildCore: async (deps) => { seen.push(deps); return buildServer(deps); } });
+    const { cookie, workspaceId } = await adminWithWorkspace(s.url);
+    const store = openPlatformDb(dir);
+    const ws2 = new Workspaces(store, dir).create('B', (new Accounts(store, Buffer.from(secretKey, 'hex'))).listUsers()[0]!.id);
+    store.close();
+    for (const id of [workspaceId, ws2.id]) {
+      const res = await fetch(`${s.url}/api/w/${id}/settings/language`, { headers: { cookie } });
+      expect(res.status, await res.text()).toBe(200);
+    }
+    expect(seen).toHaveLength(2);
+    expect(seen[0]?.runner).toBe(runner);
+    expect(seen[1]?.runner).toBe(runner);
+  });
+
   it('passes the shared deps once to every workspace core: one runner, git, render, media, sandbox, Chrome installer and language', async () => {
     const seen: ServerDeps[] = [];
     const s = await start({ buildCore: async (deps) => { seen.push(deps); return buildServer(deps); } });
