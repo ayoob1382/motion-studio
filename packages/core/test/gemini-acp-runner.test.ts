@@ -168,6 +168,27 @@ describe('GeminiAcpRunner', () => {
     }
   });
 
+  it('refuses filesystem jobs until the host-enforced ACP proxy exists', async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-filesystem-policy-'));
+    dirs.push(cwd);
+    const run = new GeminiAcpRunner([process.execPath, FAKE]).start(
+      {
+        cwd, prompt: 'hello',
+        filesystemPolicy: {
+          projectRoot: cwd, readRoots: [cwd], writeRoots: [],
+          denyReadFiles: [], denyReadDirs: [], denyWriteFiles: [], denyWriteDirs: [], denyWriteGlobs: [],
+          allowNetwork: false,
+        },
+      },
+      () => {},
+    );
+    await expect(run.done).resolves.toMatchObject({
+      status: 'failed',
+      startFailed: true,
+      error: expect.stringContaining('ACP filesystem proxy not implemented'),
+    });
+  });
+
   it('refuses launcher policy inputs it cannot enforce yet', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-policy-'));
     dirs.push(cwd);
