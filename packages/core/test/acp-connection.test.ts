@@ -97,14 +97,14 @@ describe('AcpConnection', () => {
     setup();
     const stdoutPending = connection.request('initialize', {}, 10_000);
     const stdoutRejection = expect(stdoutPending).rejects.toThrow('ACP stdout failed: read failed');
-    agentOutput.emit('error', new Error('read failed'));
+    agentOutput.destroy(new Error('read failed'));
     await stdoutRejection;
 
     connection.close();
     setup();
     const stdinPending = connection.request('initialize', {}, 10_000);
     const stdinRejection = expect(stdinPending).rejects.toThrow('ACP stdin failed: write failed');
-    clientInput.emit('error', new Error('write failed'));
+    clientInput.destroy(new Error('write failed'));
     await stdinRejection;
   });
 });
