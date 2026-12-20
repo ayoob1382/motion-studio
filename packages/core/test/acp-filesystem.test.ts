@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -35,7 +35,7 @@ async function fixture() {
 describe('ACP filesystem authorization', () => {
   it('accepts a regular file inside an allowed read root', async () => {
     const { project, policy } = await fixture();
-    await expect(authorizeAcpFilesystemPath(policy, 'read', join(project, 'ok.txt'))).resolves.toBe(join(project, 'ok.txt'));
+    await expect(authorizeAcpFilesystemPath(policy, 'read', join(project, 'ok.txt'))).resolves.toBe(await realpath(join(project, 'ok.txt')));
   });
 
   it('rejects reads outside allowed roots and explicitly denied files', async () => {
@@ -52,7 +52,7 @@ describe('ACP filesystem authorization', () => {
 
   it('accepts new writes inside an allowed write root', async () => {
     const { project, policy } = await fixture();
-    await expect(authorizeAcpFilesystemPath(policy, 'write', join(project, 'new.txt'))).resolves.toBe(join(project, 'new.txt'));
+    await expect(authorizeAcpFilesystemPath(policy, 'write', join(project, 'new.txt'))).resolves.toBe(join(await realpath(project), 'new.txt'));
   });
 
   it('rejects writes to protected files, directories and glob patterns', async () => {
@@ -60,7 +60,7 @@ describe('ACP filesystem authorization', () => {
     await expect(authorizeAcpFilesystemPath(policy, 'write', join(project, 'locked.txt'))).rejects.toThrow('denied for this file');
     await mkdir(join(project, 'readonly'));
     await expect(authorizeAcpFilesystemPath(policy, 'write', join(project, 'readonly', 'x.txt'))).rejects.toThrow('denied for this directory');
-    await mkdir(join(project, 'creatives', 'draft'));
+    await mkdir(join(project, 'creatives', 'draft'), { recursive: true });
     await expect(authorizeAcpFilesystemPath(policy, 'write', join(project, 'creatives', 'draft', 'creative.json'))).rejects.toThrow('protected path pattern');
   });
 
