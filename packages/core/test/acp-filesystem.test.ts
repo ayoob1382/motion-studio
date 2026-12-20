@@ -76,7 +76,7 @@ describe('ACP filesystem authorization', () => {
     expect(acpPathGlobMatches('/work/creatives/*/creative.json', '/work/creatives/one/creative.json')).toBe(true);
     expect(acpPathGlobMatches('/work/creatives/*/creative.json', '/work/creatives/a/b/creative.json')).toBe(false);
     expect(acpPathGlobMatches('/work/**/.claude/settings.json', '/work/a/b/.claude/settings.json')).toBe(true);
-    expect(acpPathGlobMatches('/work/creatives/one\\\\[x\\\\]/creative.json', '/work/creatives/one[x]/creative.json')).toBe(true);
+    expect(acpPathGlobMatches('/work/creatives/one\\[x\\]/creative.json', '/work/creatives/one[x]/creative.json')).toBe(true);
   });
 
   it('rejects relative and control-character paths', async () => {
