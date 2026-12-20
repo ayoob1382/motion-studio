@@ -47,11 +47,14 @@ export class AcpConnection {
     this.onRequest = handlers.onRequest ?? (() => { throw new Error('Unsupported ACP client request'); });
     this.onNotification = handlers.onNotification ?? (() => {});
     this.onProtocolError = handlers.onProtocolError ?? (() => {});
+    // Register stream error handlers before readline: readline may emit its
+    // close event while handling an input error, and that must not replace the
+    // more useful underlying stream failure with the generic close reason.
+    input.on('error', (error) => this.close(new Error(`ACP stdout failed: ${error.message}`)));
+    output.on('error', (error) => this.close(new Error(`ACP stdin failed: ${error.message}`)));
     this.lines = createInterface({ input, crlfDelay: Infinity });
     this.lines.on('line', (line) => this.receive(line));
     this.lines.on('close', () => this.close(new Error('ACP stdout closed')));
-    input.on('error', (error) => this.close(new Error(`ACP stdout failed: ${error.message}`)));
-    output.on('error', (error) => this.close(new Error(`ACP stdin failed: ${error.message}`)));
   }
 
   private readonly onProtocolError: (error: Error, line?: string) => void;
