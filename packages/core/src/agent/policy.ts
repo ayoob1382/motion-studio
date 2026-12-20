@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { dirDenyRules, fileDenyRules, globDenyRules, readOnlyRules, ruleGlob, secretReadRules, secretSandboxGlobs } from '../codebases.ts';
 import { AGENT_ALLOWED_TOOLS, BRAND_ANALYSIS_TOOLS, BRAND_CODEBASE_DENIED_TOOLS, BRAND_CODEBASE_SCOPED_TOOLS, DESCRIBE_TOOLS, LOCALIZE_TOOLS } from './runner.ts';
 import { DEFAULT_ALLOWED_DOMAINS, sensitiveHomeEntries, sensitiveHomePaths } from './sandbox.ts';
+import type { AgentFilesystemPolicy } from './runner.ts';
 
 /**
  * `localize` (Phase 12): a translation turn on an existing version; it writes only through `submit_localization`.
@@ -72,6 +73,42 @@ export interface PolicyInput {
  * approval card, as before Phase 14.
  */
 export const codebaseReadAllowRules = (codebases: string[]): string[] => codebases.flatMap((c) => BRAND_CODEBASE_SCOPED_TOOLS.map((t) => `${t}(/${ruleGlob(c)}/**)`));
+/**
+ * Build the host-enforced, provider-neutral filesystem perimeter from the same trusted inputs as the Claude policy.
+ * This is intentionally conservative: only creative and console jobs receive filesystem write roots. Gemini must not
+ * consume this object until its ACP proxy enforces every field, including glob denies, without approximation.
+ */
+export function buildAgentFilesystemPolicy(i: PolicyInput): AgentFilesystemPolicy {
+  const sensitive = sensitiveHomeEntries(i.home);
+  const readRoots = i.kind === 'subtitles-translate'
+    ? []
+    : i.kind === 'video-analysis'
+      ? [...(i.readDirs ?? [])]
+      : [...(i.projectDir ? [i.projectDir] : []), ...i.codebases, ...(i.readDirs ?? [])];
+  const writeRoots = (i.kind === 'creative' || i.kind === 'console') && i.projectDir ? [i.projectDir] : [];
+  const denyReadFiles = unique([
+    ...sensitive.files, i.configDir,
+    ...(i.serverDeny?.files ?? []),
+    ...((i.kind === 'brand-analysis' || i.kind === 'brief') ? (i.codebaseSecrets?.files ?? []) : []),
+  ]);
+  const denyReadDirs = unique([
+    ...sensitive.dirs, i.configDir,
+    ...(i.serverDeny?.dirs ?? []), ...(i.serverDeny?.toolDirs ?? []),
+    ...((i.kind === 'brand-analysis' || i.kind === 'brief') ? (i.codebaseSecrets?.dirs ?? []) : []),
+  ]);
+  return {
+    projectRoot: i.projectDir ?? '',
+    readRoots: unique(readRoots),
+    writeRoots: unique(writeRoots),
+    denyReadFiles,
+    denyReadDirs,
+    denyWriteFiles: unique([...i.protectedFiles, ...(i.serverDeny?.files ?? [])]),
+    denyWriteDirs: unique([...i.codebases, ...i.protectedDirs, ...(i.serverDeny?.dirs ?? []), ...(i.serverDeny?.toolDirs ?? [])]),
+    denyWriteGlobs: unique([...(i.protectedGlobs ?? []), ...(i.sandboxGlobs ?? [])]),
+    allowNetwork: i.kind === 'creative' || i.kind === 'console',
+  };
+}
+
 export interface AgentPolicy { settings: Record<string, unknown> | null; allowedTools: string[]; disallowedTools: string[]; addDirs: string[];
   /** Extra environment of the agent process: package caches inside the project, only for sandboxed jobs. */
   env: Record<string, string>;
