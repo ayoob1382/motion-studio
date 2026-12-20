@@ -82,6 +82,6 @@ describe('ACP filesystem authorization', () => {
   it('rejects relative and control-character paths', async () => {
     const { policy } = await fixture();
     await expect(authorizeAcpFilesystemPath(policy, 'read', 'relative.txt')).rejects.toThrow('absolute path');
-    await expect(authorizeAcpFilesystemPath(policy, 'read', '/tmp/bad\\nname')).rejects.toThrow('control characters');
+    await expect(authorizeAcpFilesystemPath(policy, 'read', '/tmp/bad\nname')).rejects.toThrow('control characters');
   });
 });
