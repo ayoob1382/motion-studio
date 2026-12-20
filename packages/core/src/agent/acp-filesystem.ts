@@ -6,10 +6,10 @@ export type AcpFilesystemOperation = 'read' | 'write';
 
 function slash(path: string): string {
   const normalized = path.split(String.fromCharCode(92)).join('/').replace(/\/+$/, '');
-  return normalized.replace(/^([A-Za-z]):(?=\/|$)/, (_match, drive: string) => \`/\${drive.toLowerCase()}\`) || '/';
+  return normalized.replace(/^([A-Za-z]):(?=\/|$)/, (_match, drive: string) => '/' + drive.toLowerCase()) || '/';
 }
 
-/** Match escaped absolute-path globs emitted by codebases.ts (\\ escapes literals, * and ** are wildcards). */
+/** Match escaped absolute-path globs emitted by codebases.ts (backslash escapes literals, * and ** are wildcards). */
 export function acpPathGlobMatches(pattern: string, candidate: string): boolean {
   let source = '^';
   for (let i = 0; i < pattern.length; i++) {
@@ -39,7 +39,7 @@ export function acpPathGlobMatches(pattern: string, candidate: string): boolean 
 }
 
 function charEscape(value: string): string {
-  return value.replace(/[.*+?^\${}()|[\]\\]/g, '\\$&');
+  return value.replace(/[.*+?^()|{}$[\]\\]/g, '\\$&');
 }
 
 function within(root: string, candidate: string): boolean {
@@ -111,7 +111,7 @@ export async function authorizeAcpFilesystemPath(
 
   const allowedRoots = await canonicalRoots(operation === 'read' ? policy.readRoots : policy.writeRoots);
   if (!allowedRoots.some((root) => within(root, candidate))) {
-    throw new Error(\`ACP filesystem \${operation} is outside the job's allowed roots\`);
+    throw new Error('ACP filesystem ' + operation + ' is outside the job allowed roots');
   }
 
   const denyFiles = operation === 'read' ? policy.denyReadFiles : policy.denyWriteFiles;
@@ -120,8 +120,8 @@ export async function authorizeAcpFilesystemPath(
     Promise.all(denyFiles.map(canonicalDenyPath)),
     Promise.all(denyDirs.map(canonicalDenyPath)),
   ]);
-  if (files.some((path) => path === candidate)) throw new Error(\`ACP filesystem \${operation} is denied for this file\`);
-  if (dirs.some((path) => within(path, candidate))) throw new Error(\`ACP filesystem \${operation} is denied for this directory\`);
+  if (files.some((path) => path === candidate)) throw new Error('ACP filesystem ' + operation + ' is denied for this file');
+  if (dirs.some((path) => within(path, candidate))) throw new Error('ACP filesystem ' + operation + ' is denied for this directory');
   if (operation === 'write' && policy.denyWriteGlobs.some((pattern) => acpPathGlobMatches(pattern, candidate))) {
     throw new Error('ACP filesystem write matches a protected path pattern');
   }
