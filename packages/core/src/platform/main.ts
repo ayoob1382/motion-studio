@@ -29,6 +29,7 @@ import { purgeTrash } from './server-trash.ts';
 import { sweepDownloads } from '../creatives/download-area.ts';
 import { sweepDrafts } from '../creatives/drafts.ts';
 import { WorkspaceHost } from './workspace-host.ts';
+import type { AgentRunner } from '../agent/runner.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
 const HOUR = 60 * 60 * 1000;
@@ -72,6 +73,8 @@ export interface PlatformServerOptions {
   trustProxy?: string | false;
   /** Default: `MOTION_STUDIO_CLAUDE_COMMAND`, else `claude`. */
   claudeCommand?: string[];
+  /** Optional provider-neutral runner override; Claude Code remains the default. */
+  agentRunner?: AgentRunner;
   /** Path of the `studio` MCP server (default: the source tree's). */
   mcpServerPath?: string;
   /** The languages the 'system' setting resolves against. Default: detectSystemLocales(). */
@@ -341,6 +344,7 @@ export async function startPlatformServer(
     const shared = await createSharedCoreDeps({
       configDir: opts.dataDir,
       claudeCommand,
+      ...(opts.agentRunner ? { agentRunner: opts.agentRunner } : {}),
       ...(opts.mcpServerPath ? { mcpServerPath: opts.mcpServerPath } : {}),
     });
     storage = new StorageService({
