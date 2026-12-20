@@ -84,8 +84,8 @@ export function buildAgentFilesystemPolicy(i: PolicyInput): AgentFilesystemPolic
     ? []
     : i.kind === 'video-analysis'
       ? [...(i.readDirs ?? [])]
-      : [...(i.projectDir ? [i.projectDir] : []), ...i.codebases, ...(i.readDirs ?? [])];
-  const writeRoots = (i.kind === 'creative' || i.kind === 'console') && i.projectDir ? [i.projectDir] : [];
+      : [...new Set([i.projectDir, i.projectRealDir].filter((v): v is string => !!v)), ...i.codebases, ...(i.readDirs ?? [])];
+  const writeRoots = (i.kind === 'creative' || i.kind === 'console') ? [...new Set([i.projectDir, i.projectRealDir].filter((v): v is string => !!v))] : [];
   const denyReadFiles = unique([
     ...sensitive.files, i.configDir,
     ...(i.serverDeny?.files ?? []),
@@ -97,7 +97,7 @@ export function buildAgentFilesystemPolicy(i: PolicyInput): AgentFilesystemPolic
     ...((i.kind === 'brand-analysis' || i.kind === 'brief') ? (i.codebaseSecrets?.dirs ?? []) : []),
   ]);
   return {
-    projectRoot: i.projectDir ?? '',
+    projectRoot: i.projectRealDir ?? i.projectDir ?? '',
     readRoots: unique(readRoots),
     writeRoots: unique(writeRoots),
     denyReadFiles,
