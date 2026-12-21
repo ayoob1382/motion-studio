@@ -11,10 +11,10 @@ rl.on('line', (line) => {
     const studio = servers.find((server) => server.name === 'studio');
     const hasTokenFile = studio?.env?.some((item) => item.name === 'MOTION_STUDIO_BRIDGE_TOKEN_FILE' && item.value === 'private-token-file') ?? false;
     const hasJobAllowlist = studio?.env?.some((item) => item.name === 'MOTION_STUDIO_TOOLS' && item.value === 'report_progress') ?? false;
-    send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'fake-session-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `MCP:${studio?.name ?? 'none'}:${hasTokenFile}:${hasJobAllowlist}` } } } });
-    send({ jsonrpc: '2.0', id: message.id, result: { sessionId: 'fake-session-1' } });
+    send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: message.params?.sessionId ?? 'fake-session-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `MCP:${studio?.name ?? 'none'}:${hasTokenFile}:${hasJobAllowlist}` } } } });
+    send({ jsonrpc: '2.0', id: message.id, result: { sessionId: message.params?.sessionId ?? 'fake-session-1' } });
   } else if (message.method === 'session/load') {
-    send({ jsonrpc: '2.0', id: message.id, result: {} });
+    send({ jsonrpc: '2.0', id: message.id, result: { sessionId: message.params?.sessionId } });
   } else if (message.method === 'session/prompt') {
     if (message.params?.prompt?.[0]?.text === 'permission-check' || message.params?.prompt?.[0]?.text === 'mcp-permission-check' || message.params?.prompt?.[0]?.text === 'mcp-permission-missing-meta' || message.params?.prompt?.[0]?.text === 'mcp-permission-unlisted' || message.params?.prompt?.[0]?.text === 'mcp-permission-other-server') {
       const mode = message.params.prompt[0].text;
@@ -24,23 +24,23 @@ rl.on('line', (line) => {
       if (mode === 'mcp-permission-unlisted') toolCall._meta = { 'gemini-cli': { mcp: { server_name: 'studio', tool_name: 'delete_project' } } };
       if (mode === 'mcp-permission-other-server') toolCall._meta = { 'gemini-cli': { mcp: { server_name: 'other', tool_name: 'report_progress' } } };
       send({ jsonrpc: '2.0', id: 'fake-permission-1', method: 'session/request_permission', params: {
-        sessionId: 'fake-session-1', toolCall,
+        sessionId: message.params?.sessionId ?? 'fake-session-1', toolCall,
         options: [{ optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' }, { optionId: 'reject', name: 'Reject', kind: 'reject_once' }],
       } });
       setTimeout(() => send({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'end_turn' } }), 50);
       return;
     } else if (message.params?.prompt?.[0]?.text === 'slow-prompt') {
       setTimeout(() => {
-        send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'fake-session-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Slow prompt completed' } } } });
+        send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: message.params?.sessionId ?? 'fake-session-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Slow prompt completed' } } } });
         send({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'end_turn' } });
       }, 700);
       return;
     } else {
-      send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'fake-session-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Hello from fake ACP' } } } });
+      send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: message.params?.sessionId ?? 'fake-session-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Hello from fake ACP' } } } });
     }
     send({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'end_turn' } });
   } else if (message.id === 'fake-permission-1') {
-    send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'fake-session-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `PERMISSION:${message.result?.outcome?.outcome ?? 'missing'}` } } } });
+    send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: message.params?.sessionId ?? 'fake-session-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `PERMISSION:${message.result?.outcome?.outcome ?? 'missing'}` } } } });
   } else if (message.method === 'session/cancel') {
     send({ jsonrpc: '2.0', id: message.id, result: {} });
   }
