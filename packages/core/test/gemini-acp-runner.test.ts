@@ -34,6 +34,19 @@ describe('GeminiAcpRunner', () => {
     expect(events).toContainEqual({ kind: 'result', ok: true, sessionId: 'fake-session-1' });
   });
 
+  it('resumes an existing ACP session instead of creating a new one', async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-resume-'));
+    dirs.push(cwd);
+    const events: AgentEvent[] = [];
+    const run = new GeminiAcpRunner([process.execPath, FAKE]).start(
+      { cwd, prompt: 'Continue the existing session', resumeSessionId: 'existing-session-1' },
+      (event) => events.push(event),
+    );
+    await expect(run.done).resolves.toMatchObject({ status: 'succeeded', sessionId: 'existing-session-1' });
+    expect(events).toContainEqual({ kind: 'session', sessionId: 'existing-session-1' });
+    expect(events).toContainEqual({ kind: 'text', text: 'Hello from fake ACP' });
+  });
+
   it('allows a full agent turn to outlive the shorter ACP handshake timeout', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-long-turn-'));
     dirs.push(cwd);
