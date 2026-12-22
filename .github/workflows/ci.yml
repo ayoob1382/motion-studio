@@ -127,6 +127,7 @@ jobs:
               [ -n "$old_id" ] || continue
               echo "Retrying $job_name (job $old_id); it had no runner and zero steps."
 
+              base_attempt="$(gh api "repos/${GH_REPO}/actions/runs/${GH_RUN_ID}" --jq '.run_attempt')"
               if ! gh api --method POST "repos/${GH_REPO}/actions/jobs/${old_id}/rerun" >/dev/null; then
                 echo "::warning::Could not request retry for $job_name. Check Actions write permission and repository policy."
                 continue
@@ -135,6 +136,10 @@ jobs:
               finished=false
               for poll in $(seq 1 "$max_polls"); do
                 sleep "$poll_seconds"
+                latest_attempt="$(gh api "repos/${GH_REPO}/actions/runs/${GH_RUN_ID}" --jq '.run_attempt')"
+                if [ "$latest_attempt" -le "$base_attempt" ]; then
+                  continue
+                fi
                 latest="$(gh api "$api")"
                 current="$(jq -c --arg name "$job_name" '
                   [.jobs[] | select(.name == $name)]
