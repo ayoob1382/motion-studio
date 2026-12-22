@@ -2,8 +2,9 @@
 name: CI
 
 on:
+  # Feature branches are validated by pull_request; avoid duplicate full matrix runs.
   push:
-    branches: [main, 'farachi/**']
+    branches: [main]
   pull_request:
 
 permissions:
@@ -19,6 +20,9 @@ jobs:
   test:
     strategy:
       fail-fast: false
+      # Limit simultaneous hosted runners; this suite is expensive on macOS and PRs
+      # should not fan out into duplicate queued jobs.
+      max-parallel: 2
       matrix:
         os: [ubuntu-latest, macos-latest]
         # The suite in three parts per system, side by side (the macOS suite alone took about 30 minutes; the repo is public,
