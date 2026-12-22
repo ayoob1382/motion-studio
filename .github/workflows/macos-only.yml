@@ -1,0 +1,56 @@
+name: macOS-only CI
+
+on:
+  push:
+    branches:
+      - test/macos-only-run
+    paths:
+      - .github/workflows/macos-only.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-only-${ github.sha }
+  cancel-in-progress: false
+
+jobs:
+  test-macos:
+    name: macOS tests (${ matrix.shard }/3)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install ffmpeg
+        run: brew install ffmpeg
+      - name: Ensure Chrome (sandboxed)
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+          [ -x "$CHROME" ] || brew install --cask google-chrome
+          "$CHROME" --version
+          bash scripts/ci-chrome-probe.sh "$CHROME" 120
+          echo "CHROME_PATH=$CHROME" >> "$GITHUB_ENV"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+        if: matrix.shard == 1
+      - run: pnpm check:i18n
+        if: matrix.shard == 1
+      - name: Run macOS test shard
+        run: pnpm test --shard=${ matrix.shard }/3
+        env:
+          MS_REQUIRE_CHROME: '1'
+      - run: pnpm build
+        if: matrix.shard == 1
