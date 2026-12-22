@@ -140,7 +140,8 @@ jobs:
                 if [ "$latest_attempt" -le "$base_attempt" ]; then
                   continue
                 fi
-                latest="$(gh api "$api")"
+                attempt_api="repos/${GH_REPO}/actions/runs/${GH_RUN_ID}/attempts/${latest_attempt}/jobs?per_page=100"
+                latest="$(gh api "$attempt_api")"
                 current="$(jq -c --arg name "$job_name" '
                   [.jobs[] | select(.name == $name)]
                   | sort_by(.started_at // .completed_at // "")
