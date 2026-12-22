@@ -13,7 +13,7 @@ permissions:
 # Keep push and pull-request runs in separate groups, and never cancel an in-flight
 # matrix run just because a newer commit or rerun was queued.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -22,7 +22,7 @@ jobs:
       fail-fast: false
       # Limit simultaneous hosted runners; this suite is expensive on macOS and PRs
       # should not fan out into duplicate queued jobs.
-      max-parallel: 2
+      max-parallel: 6
       matrix:
         os: [ubuntu-latest, macos-latest]
         # The suite in three parts per system, side by side (the macOS suite alone took about 30 minutes; the repo is public,
