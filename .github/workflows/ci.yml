@@ -78,3 +78,104 @@ jobs:
           MS_REQUIRE_CHROME: '1'
       - run: pnpm build
         if: matrix.shard == 1
+
+  # GitHub-hosted macOS capacity can cancel a job before a runner is assigned.
+  # Retry ONLY cancelled matrix jobs that have no runner and no executed steps.
+  # Real test/build failures are deliberately never retried.
+  retry-unassigned-macos:
+    name: Retry unassigned macOS jobs
+    runs-on: ubuntu-latest
+    needs: test
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    timeout-minutes: 180
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Retry jobs cancelled before runner assignment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          GH_RUN_ID: ${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          api="repos/${GH_REPO}/actions/runs/${GH_RUN_ID}/jobs?filter=latest&per_page=100"
+          max_rounds=5
+          poll_seconds=20
+          max_polls=90
+
+          for round in $(seq 1 "$max_rounds"); do
+            jobs="$(gh api "$api")"
+            targets="$(jq -r '
+              .jobs[]
+              | select(.name | test("^test \\(macos-latest, [123]/3\\)$"))
+              | select(.conclusion == "cancelled")
+              | select((.runner_name == null) or (.runner_name == ""))
+              | select(((.steps // []) | length) == 0)
+              | [.id, .name] | @tsv
+            ' <<< "$jobs")"
+
+            if [ -z "$targets" ]; then
+              echo "No macOS jobs cancelled before runner assignment remain."
+              exit 0
+            fi
+
+            echo "Retry round $round/$max_rounds"
+            while IFS=$'\t' read -r old_id job_name; do
+              [ -n "$old_id" ] || continue
+              echo "Retrying $job_name (job $old_id); it had no runner and zero steps."
+
+              if ! gh api --method POST "repos/${GH_REPO}/actions/jobs/${old_id}/rerun" >/dev/null; then
+                echo "::warning::Could not request retry for $job_name. Check Actions write permission and repository policy."
+                continue
+              fi
+
+              finished=false
+              for poll in $(seq 1 "$max_polls"); do
+                sleep "$poll_seconds"
+                latest="$(gh api "$api")"
+                current="$(jq -c --arg name "$job_name" '
+                  [.jobs[] | select(.name == $name)]
+                  | sort_by(.started_at // .completed_at // "")
+                  | last // empty
+                ' <<< "$latest")"
+
+                [ -n "$current" ] || continue
+                status="$(jq -r '.status' <<< "$current")"
+                conclusion="$(jq -r '.conclusion // ""' <<< "$current")"
+                runner="$(jq -r '.runner_name // ""' <<< "$current")"
+                current_id="$(jq -r '.id' <<< "$current")"
+                steps_count="$(jq -r '(.steps // []) | length' <<< "$current")"
+
+                # Wait until the retried job actually gets a runner and finishes.
+                if [ "$status" = "queued" ] || [ "$status" = "in_progress" ]; then
+                  echo "$job_name retry is $status (runner: ${runner:-not assigned yet})."
+                  continue
+                fi
+
+                if [ "$status" = "completed" ]; then
+                  echo "$job_name retry completed: ${conclusion:-unknown}; runner: ${runner:-none}; steps: $steps_count; job id: $current_id"
+                  finished=true
+                  break
+                fi
+              done
+
+              if [ "$finished" != true ]; then
+                echo "::warning::$job_name did not finish within the retry wait window; leaving it for the next CI attempt."
+              fi
+            done <<< "$targets"
+          done
+
+          remaining="$(gh api "$api" | jq -r '
+            [.jobs[]
+             | select(.name | test("^test \\(macos-latest, [123]/3\\)$"))
+             | select(.conclusion == "cancelled")
+             | select((.runner_name == null) or (.runner_name == ""))
+             | select(((.steps // []) | length) == 0)]
+            | length
+          ')"
+          if [ "$remaining" -gt 0 ]; then
+            echo "::warning::$remaining macOS job(s) are still unassigned after $max_rounds retry rounds."
+          fi
