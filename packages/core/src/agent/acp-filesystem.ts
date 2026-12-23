@@ -1,140 +1,148 @@
-import { lstat, realpath, stat } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { constants } from 'node:fs';
+import { lstat, open, realpath, rename, unlink } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { withConfinedFile, MAX_AGENT_FILE_BYTES } from '../brand/agent-guard.ts';
 import type { AgentFilesystemPolicy } from './runner.ts';
 
 export type AcpFilesystemOperation = 'read' | 'write';
 
 function slash(path: string): string {
-  const normalized = path.split(String.fromCharCode(92)).join('/').replace(/\/+$/, '');
+  const normalized = path.split(String.fromCharCode(92)).join('/').replace(/\\/+$/, '');
   return normalized.replace(/^([A-Za-z]):(?=\/|$)/, (_match, drive: string) => '/' + drive.toLowerCase()) || '/';
 }
+function charEscape(value: string): string { return value.replace(/[.*+?^()|{}$[\\]\\]/g, '\\$&'); }
 
 /** Match escaped absolute-path globs emitted by codebases.ts (backslash escapes literals, * and ** are wildcards). */
 export function acpPathGlobMatches(pattern: string, candidate: string): boolean {
   let source = '^';
   for (let i = 0; i < pattern.length; i++) {
     const char = pattern[i]!;
-    if (char === '\\' && i + 1 < pattern.length) {
-      source += charEscape(pattern[++i]!);
-    } else if (char === '*') {
-      if (pattern[i + 1] === '*') {
-        i++;
-        if (pattern[i + 1] === '/') {
-          i++;
-          source += '(?:.*/)?';
-        } else {
-          source += '.*';
-        }
-      } else {
-        source += '[^/]*';
-      }
-    } else if (char === '?') {
-      source += '[^/]';
-    } else {
-      source += charEscape(char);
-    }
+    if (char === '\\' && i + 1 < pattern.length) source += charEscape(pattern[++i]!);
+    else if (char === '*') {
+      if (pattern[i + 1] === '*') { i++; source += '.*'; }
+      else source += '[^/]*';
+    } else source += charEscape(char);
   }
-  source += '$';
-  try { return new RegExp(source).test(slash(candidate)); } catch { return false; }
+  try { return new RegExp(source + '$').test(slash(candidate)); } catch { return false; }
 }
-
-function charEscape(value: string): string {
-  return value.replace(/[.*+?^()|{}$[\]\\]/g, '\\$&');
-}
-
 function within(root: string, candidate: string): boolean {
   const rel = relative(root, candidate);
   return rel === '' || (rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel));
 }
-
-async function canonicalExisting(path: string): Promise<string> {
-  return realpath(resolve(path));
-}
-
-/** Resolve a not-yet-existing write target through its nearest existing parent. */
-async function canonicalForWrite(path: string): Promise<{ path: string; exists: boolean; isSymlink: boolean; isFile: boolean }> {
-  const absolute = resolve(path);
-  const parent = await realpath(dirname(absolute));
-  const target = join(parent, basename(absolute));
-  try {
-    const info = await lstat(target);
-    return { path: target, exists: true, isSymlink: info.isSymbolicLink(), isFile: info.isFile() };
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    return { path: target, exists: false, isSymlink: false, isFile: false };
+function validatePath(path: unknown): string {
+  if (typeof path !== 'string' || !path || !isAbsolute(path) || /[\\0-\\x1f\\x7f]/.test(path)) {
+    throw new Error('ACP filesystem path must be absolute and contain no control characters');
   }
+  const normalized = resolve(path);
+  if (normalized !== path) throw new Error('ACP filesystem path must be normalized');
+  return normalized;
 }
-
-async function canonicalDenyPath(path: string): Promise<string> {
-  try { return await canonicalExisting(path); }
-  catch {
-    const parent = await realpath(dirname(resolve(path))).catch(() => dirname(resolve(path)));
-    return join(parent, basename(resolve(path)));
-  }
-}
-
 async function canonicalRoots(paths: string[]): Promise<string[]> {
-  const roots: string[] = [];
+  const out: string[] = [];
   for (const path of paths) {
-    if (!isAbsolute(path) || /[\0-\x1f\x7f]/.test(path)) throw new Error('Invalid filesystem policy root');
-    roots.push(await canonicalExisting(path));
+    if (!isAbsolute(path)) throw new Error('Invalid filesystem policy root');
+    const real = await realpath(path).catch(() => null);
+    if (!real) throw new Error('An authorized filesystem root is unavailable');
+    out.push(real);
   }
-  return [...new Set(roots)];
+  return [...new Set(out)];
+}
+async function denied(path: string, files: string[], dirs: string[]): Promise<boolean> {
+  const [realFiles, realDirs] = await Promise.all([
+    Promise.all(files.map(async (p) => realpath(p).catch(() => resolve(p)))),
+    Promise.all(dirs.map(async (p) => realpath(p).catch(() => resolve(p)))),
+  ]);
+  return realFiles.includes(path) || realDirs.some((dir) => within(dir, path));
 }
 
-/**
- * Authorize one ACP fs/read_text_file or fs/write_text_file request.
- * This only returns a checked canonical path; it does not perform I/O. Callers must
- * keep the actual operation inside the same host-controlled critical section.
- */
-export async function authorizeAcpFilesystemPath(
-  policy: AgentFilesystemPolicy,
-  operation: AcpFilesystemOperation,
-  requestedPath: string,
-): Promise<string> {
-  if (typeof requestedPath !== 'string' || !requestedPath || !isAbsolute(requestedPath) || /[\0-\x1f\x7f]/.test(requestedPath)) {
-    throw new Error('ACP filesystem path must be an absolute path without control characters');
-  }
-  if (!policy.projectRoot || !isAbsolute(policy.projectRoot)) throw new Error('Invalid filesystem policy project root');
+/** Host-side ACP filesystem bridge. Every operation rechecks the launcher-generated policy. */
+export class AcpFilesystemProxy {
+  constructor(private readonly policy: AgentFilesystemPolicy, private readonly sessionId: string) {}
 
-  let candidate: string;
-  if (operation === 'read') {
-    candidate = await canonicalExisting(requestedPath);
-    const info = await stat(candidate);
-    if (!info.isFile()) throw new Error('ACP filesystem reads are limited to regular files');
-  } else {
-    const result = await canonicalForWrite(requestedPath);
-    if (result.isSymlink) throw new Error('ACP filesystem writes cannot target symbolic links');
-    if (result.exists && !result.isFile) throw new Error('ACP filesystem writes are limited to regular files');
-    candidate = result.path;
+  private checkSession(value: unknown): void {
+    if (value !== this.sessionId) throw new Error('ACP filesystem request belongs to a different session');
   }
 
-  const allowedRoots = await canonicalRoots(operation === 'read' ? policy.readRoots : policy.writeRoots);
-  if (!allowedRoots.some((root) => within(root, candidate))) {
-    throw new Error('ACP filesystem ' + operation + ' is outside the job allowed roots');
+  async read(params: { sessionId?: unknown; path?: unknown; line?: unknown; limit?: unknown }): Promise<{ content: string }> {
+    this.checkSession(params.sessionId);
+    const requested = validatePath(params.path);
+    const roots = await canonicalRoots(this.policy.readRoots);
+    const root = roots.find((candidate) => within(candidate, requested));
+    if (!root || await denied(requested, this.policy.denyReadFiles, this.policy.denyReadDirs)) {
+      throw new Error('ACP filesystem read is outside the authorized policy');
+    }
+    const rel = relative(root, requested);
+    if (!rel || rel === '..' || rel.startsWith('..' + sep)) throw new Error('ACP filesystem read is outside the authorized root');
+    const result = await withConfinedFile(root, rel, true, async (handle, info) => {
+      if (info.size > MAX_AGENT_FILE_BYTES) throw new Error('ACP filesystem file exceeds the 1 MiB limit');
+      const buffer = Buffer.alloc(MAX_AGENT_FILE_BYTES + 1);
+      let total = 0;
+      for (;;) {
+        const { bytesRead } = await handle.read(buffer, total, buffer.length - total, total);
+        if (!bytesRead) break;
+        total += bytesRead;
+        if (total > MAX_AGENT_FILE_BYTES) throw new Error('ACP filesystem file exceeds the 1 MiB limit');
+      }
+      return buffer.subarray(0, total).toString('utf8');
+    });
+    if (typeof result !== 'string') throw new Error('ACP filesystem file is missing or cannot be read safely');
+    const line = params.line ?? 1;
+    const limit = params.limit ?? Number.MAX_SAFE_INTEGER;
+    if (!Number.isSafeInteger(line) || (line as number) < 1 || !Number.isSafeInteger(limit) || (limit as number) < 0) {
+      throw new Error('Invalid ACP read line/limit');
+    }
+    const lines = result.split(/(?<=\\n)/);
+    return { content: lines.slice((line as number) - 1, (line as number) - 1 + (limit as number)).join('') };
   }
 
-  const denyFiles = operation === 'read' ? policy.denyReadFiles : policy.denyWriteFiles;
-  const denyDirs = operation === 'read' ? policy.denyReadDirs : policy.denyWriteDirs;
-  const [files, dirs] = await Promise.all([
-    Promise.all(denyFiles.map(canonicalDenyPath)),
-    Promise.all(denyDirs.map(canonicalDenyPath)),
-  ]);
-  if (files.some((path) => path === candidate)) throw new Error('ACP filesystem ' + operation + ' is denied for this file');
-  if (dirs.some((path) => within(path, candidate))) throw new Error('ACP filesystem ' + operation + ' is denied for this directory');
-  if (operation === 'write') {
-    // Resolve the project-root prefix in policy globs too. macOS commonly exposes
-    // /var through /private/var, so realpath(candidate) and the original glob
-    // otherwise refer to the same location using different absolute prefixes.
-    const projectRoot = await canonicalExisting(policy.projectRoot);
-    const protectedPath = (pattern: string): string => {
-      if (pattern === policy.projectRoot) return projectRoot;
-      const prefix = policy.projectRoot.endsWith(sep) ? policy.projectRoot : policy.projectRoot + sep;
-      return pattern.startsWith(prefix) ? projectRoot + pattern.slice(policy.projectRoot.length) : pattern;
-    };
-    if (policy.denyWriteGlobs.some((pattern) => acpPathGlobMatches(protectedPath(pattern), candidate))) {
-      throw new Error('ACP filesystem write matches a protected path pattern');
+  async write(params: { sessionId?: unknown; path?: unknown; content?: unknown }): Promise<Record<string, never>> {
+    this.checkSession(params.sessionId);
+    const requested = validatePath(params.path);
+    if (typeof params.content !== 'string') throw new Error('ACP filesystem write content must be text');
+    if (Buffer.byteLength(params.content, 'utf8') > MAX_AGENT_FILE_BYTES) throw new Error('ACP filesystem write exceeds the 1 MiB limit');
+
+    // Refuse symlinks in every parent component, even if they happen to point back inside the project.
+    const parent = dirname(requested);
+    const realParent = await realpath(parent).catch(() => null);
+    if (!realParent || realParent !== parent) throw new Error('ACP filesystem writes cannot use symlinked or missing parent directories');
+
+    const roots = await canonicalRoots(this.policy.writeRoots);
+    const root = roots.find((candidate) => within(candidate, requested));
+    if (!root || requested === root || await denied(requested, this.policy.denyWriteFiles, this.policy.denyWriteDirs) ||
+        this.policy.denyWriteGlobs.some((pattern) => acpPathGlobMatches(pattern, requested))) {
+      throw new Error('ACP filesystem write is outside the authorized policy');
+    }
+
+    const before = await lstat(requested).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (before && (!before.isFile() || before.isSymbolicLink() || before.nlink > 1)) {
+      throw new Error('ACP filesystem writes refuse symlink, hard-linked, or non-regular targets');
+    }
+
+    const temp = join(parent, `.${basename(requested)}.acp-${randomBytes(8).toString('hex')}.tmp`);
+    let created = false;
+    try {
+      const handle = await open(temp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, before ? before.mode & 0o777 : 0o600);
+      created = true;
+      try { await handle.writeFile(params.content, 'utf8'); await handle.sync(); }
+      finally { await handle.close(); }
+
+      const [parentAfter, targetAfter] = await Promise.all([
+        realpath(parent).catch(() => null),
+        lstat(requested).catch((error: NodeJS.ErrnoException) => error.code === 'ENOENT' ? null : Promise.reject(error)),
+      ]);
+      const unchanged = before
+        ? !!targetAfter && targetAfter.isFile() && !targetAfter.isSymbolicLink() && targetAfter.nlink === 1 && targetAfter.dev === before.dev && targetAfter.ino === before.ino
+        : targetAfter === null;
+      if (parentAfter !== realParent || !unchanged) throw new Error('ACP filesystem target changed during write; refusing commit');
+      await rename(temp, requested);
+      created = false;
+      return {};
+    } finally {
+      if (created) await unlink(temp).catch(() => {});
     }
   }
-  return candidate;
 }
