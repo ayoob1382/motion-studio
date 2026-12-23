@@ -20,10 +20,13 @@ rl.on('line', (line) => {
   } else if (message.method === 'session/load') {
     send({ jsonrpc: '2.0', id: message.id, result: { sessionId: message.params?.sessionId } });
   } else if (message.method === 'session/prompt') {
-    if (message.params?.prompt?.[0]?.text === 'filesystem-check') {
+    if (message.params?.prompt?.[0]?.text === 'filesystem-check' || message.params?.prompt?.[0]?.text?.startsWith('filesystem-denied-check:')) {
       pendingPromptId = message.id;
+      const deniedPath = message.params?.prompt?.[0]?.text?.startsWith('filesystem-denied-check:')
+        ? message.params.prompt[0].text.slice('filesystem-denied-check:'.length)
+        : `${sessionCwd}/input.txt`;
       send({ jsonrpc: '2.0', id: 'fake-fs-read-1', method: 'fs/read_text_file', params: {
-        sessionId: message.params?.sessionId ?? 'fake-session-1', path: `${sessionCwd}/input.txt`,
+        sessionId: message.params?.sessionId ?? 'fake-session-1', path: deniedPath,
       } });
       return;
     }
