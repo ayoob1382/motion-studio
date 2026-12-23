@@ -199,6 +199,7 @@ export class GeminiAcpRunner implements AgentRunner {
         // The studio MCP server independently enforces this same launcher-generated allowlist and routes
         // sensitive operations through Motion Studio's bridge/ApprovalBroker.
         const params = request.params && typeof request.params === 'object' ? request.params as Record<string, unknown> : {};
+        if (params.sessionId !== sessionId) return { outcome: { outcome: 'cancelled' } };
         const call = params.toolCall && typeof params.toolCall === 'object' ? params.toolCall as Record<string, unknown> : {};
         const meta = call._meta && typeof call._meta === 'object' ? call._meta as Record<string, unknown> : {};
         const gemini = meta['gemini-cli'] && typeof meta['gemini-cli'] === 'object' ? meta['gemini-cli'] as Record<string, unknown> : {};
