@@ -181,25 +181,27 @@ describe('GeminiAcpRunner', () => {
     }
   });
 
-  it('refuses filesystem jobs until the host-enforced ACP proxy exists', async () => {
+  it('routes ACP filesystem reads and writes through the host-enforced job policy', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-filesystem-policy-'));
     dirs.push(cwd);
+    await writeFile(join(cwd, 'input.txt'), 'approved input');
+    const events: AgentEvent[] = [];
     const run = new GeminiAcpRunner([process.execPath, FAKE]).start(
       {
-        cwd, prompt: 'hello',
+        cwd, prompt: 'filesystem-check',
         filesystemPolicy: {
-          projectRoot: cwd, readRoots: [cwd], writeRoots: [],
+          projectRoot: cwd, readRoots: [cwd], writeRoots: [cwd],
           denyReadFiles: [], denyReadDirs: [], denyWriteFiles: [], denyWriteDirs: [], denyWriteGlobs: [],
           allowNetwork: false,
         },
       },
-      () => {},
+      (event) => events.push(event),
     );
-    await expect(run.done).resolves.toMatchObject({
-      status: 'failed',
-      startFailed: true,
-      error: expect.stringContaining('ACP filesystem proxy not implemented'),
-    });
+    await expect(run.done).resolves.toMatchObject({ status: 'succeeded', sessionId: 'fake-session-1' });
+    expect(events).toContainEqual({ kind: 'text', text: 'FS_READ:approved input' });
+    expect(events).toContainEqual({ kind: 'text', text: 'FS_WRITE:ok' });
+    const output = await import('node:fs/promises').then(({ readFile }) => readFile(join(cwd, 'output.txt'), 'utf8'));
+    expect(output).toBe('written through ACP proxy');
   });
 
   it('refuses launcher policy inputs it cannot enforce yet', async () => {
