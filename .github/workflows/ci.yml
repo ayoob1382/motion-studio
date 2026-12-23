@@ -22,7 +22,7 @@ jobs:
       # Its pure win32 path tests still run in the Linux suite with path.win32.
       max-parallel: 3
       matrix:
-        os: [ubuntu-latest]
+        os: [ubuntu-24.04]
         shard: [1, 2, 3]
     name: test (${{ matrix.os }}, ${{ matrix.shard }}/3)
     runs-on: ${{ matrix.os }}
@@ -37,7 +37,7 @@ jobs:
 
       - name: Ensure ffmpeg
         if: runner.os == 'Linux'
-        # Ubuntu 26.04 hosted runners can take longer to download the FFmpeg dependency set.
+        # Use the stable Ubuntu 24.04 image to avoid slow package mirrors on the newest runner image.
         timeout-minutes: 30
         run: |
           set -euo pipefail
@@ -86,7 +86,7 @@ jobs:
   # The same Chrome/FFmpeg render, audio, subtitle and process-cleanup checks are exercised on Linux.
   renderer-linux-smoke:
     name: renderer Linux smoke
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
