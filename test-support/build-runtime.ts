@@ -5,26 +5,15 @@
  * sessions of composition-turns.test.ts) answered 404 for the runtime page without it. Tests that render build their own
  * copy into a temporary folder and do not depend on this.
  */
-import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const PKG = join(import.meta.dirname, '..', 'packages', 'composition-runtime');
 const DIST = join(PKG, 'dist');
-/** The shared composition schema is bundled into runtime.js and preview.js (the zod parser): a change there makes them stale too. */
-const SHARED = join(import.meta.dirname, '..', 'packages', 'shared', 'src', 'composition');
 /** What the core serves and the packaged apps copy (the CLI and desktop builds check the same list). */
 const OUTPUTS = ['index.html', 'runtime.js', 'layer.js', 'clock.js', 'preview.js'];
-
-function newestSource(dir: string): number {
-  let newest = 0;
-  for (const e of readdirSync(dir, { withFileTypes: true })) {
-    const p = join(dir, e.name);
-    newest = Math.max(newest, e.isDirectory() ? newestSource(p) : statSync(p).mtimeMs);
-  }
-  return newest;
-}
 
 function upToDate(): boolean {
   // GitHub-hosted Windows runners can give checkout/build files coarse or non-monotonic mtimes.
