@@ -25,7 +25,7 @@ const H = 1920;
 const SAFE = { top: 220, bottom: 300, left: 60, right: 120 };
 const MARGIN = 120;
 const SUBS: RuntimeSubtitles = {
-  lang: 'it',
+  lang: 'fa',
   cues: [{ start: 1000, end: 3500, text: 'Motion Studio disegna\ni sottotitoli', words: [
     { start: 1000, end: 1400, text: 'Motion' }, { start: 1400, end: 1800, text: 'Studio' }, { start: 1900, end: 2400, text: 'disegna' },
     { start: 2500, end: 2700, text: 'i' }, { start: 2700, end: 3400, text: 'sottotitoli' },
