@@ -31,7 +31,8 @@ const SUBS: RuntimeSubtitles = {
     { start: 2500, end: 2700, text: 'i' }, { start: 2700, end: 3400, text: 'sottotitoli' },
   ] },
   // Taller than the lane (17 lines of 64 px): it may give up the margin, never cross the top safe edge.
-  { start: 3600, end: 4000, text: Array.from({ length: 17 }, () => 'ab').join('\n') }],
+  { start: 3600, end: 4000, text: Array.from({ length: 17 }, () => 'ab').join('\n') },
+  { start: 4100, end: 4900, text: 'سلام دنیا، این یک آزمایش است' }],
 };
 
 describe.skipIf(!chrome)('drawn subtitles in Chrome', () => {
