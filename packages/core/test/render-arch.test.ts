@@ -1,10 +1,11 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { binaryArch } from '../src/render/arch.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'ms-test-binary-arch-'));
+beforeEach(() => { mkdirSync(dir, { recursive: true }); });
 afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
 
 function fixture(name: string, bytes: Buffer): string {
