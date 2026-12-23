@@ -78,7 +78,7 @@ export class GeminiAcpRunner implements AgentRunner {
     if (!bin) throw new Error('Gemini ACP command is empty');
     const unsupported = [
       req.settings ? 'sandbox/settings policy' : null,
-      
+      req.filesystemPolicy && !req.filesystemPolicy.allowNetwork ? 'network isolation policy' : null,
       req.allowedTools?.length ? 'allowed tool rules' : null,
       req.disallowedTools?.length ? 'denied tool rules' : null,
       req.addDirs?.length ? 'additional read directories' : null,
