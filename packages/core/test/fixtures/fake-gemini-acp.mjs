@@ -1,3 +1,6 @@
+let sessionCwd;
+let pendingPromptId;
+
 import { createInterface } from 'node:readline';
 const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
 const send = (value) => process.stdout.write(JSON.stringify(value) + '\n');
@@ -7,6 +10,7 @@ rl.on('line', (line) => {
   if (message.method === 'initialize') {
     send({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: 1, agentInfo: { name: 'fake-gemini', version: '1' }, agentCapabilities: { loadSession: true } } });
   } else if (message.method === 'session/new') {
+    sessionCwd = message.params?.cwd;
     const servers = message.params?.mcpServers ?? [];
     const studio = servers.find((server) => server.name === 'studio');
     const hasTokenFile = studio?.env?.some((item) => item.name === 'MOTION_STUDIO_BRIDGE_TOKEN_FILE' && item.value === 'private-token-file') ?? false;
@@ -16,6 +20,13 @@ rl.on('line', (line) => {
   } else if (message.method === 'session/load') {
     send({ jsonrpc: '2.0', id: message.id, result: { sessionId: message.params?.sessionId } });
   } else if (message.method === 'session/prompt') {
+    if (message.params?.prompt?.[0]?.text === 'filesystem-check') {
+      pendingPromptId = message.id;
+      send({ jsonrpc: '2.0', id: 'fake-fs-read-1', method: 'fs/read_text_file', params: {
+        sessionId: message.params?.sessionId ?? 'fake-session-1', path: `${sessionCwd}/input.txt`,
+      } });
+      return;
+    }
     if (message.params?.prompt?.[0]?.text === 'permission-check' || message.params?.prompt?.[0]?.text === 'mcp-permission-check' || message.params?.prompt?.[0]?.text === 'mcp-permission-missing-meta' || message.params?.prompt?.[0]?.text === 'mcp-permission-unlisted' || message.params?.prompt?.[0]?.text === 'mcp-permission-other-server') {
       const mode = message.params.prompt[0].text;
       const toolCall = { toolCallId: 'tool-1', title: mode === 'permission-check' ? 'run_shell_command' : 'MCP tool (studio)', kind: mode === 'permission-check' ? 'execute' : 'other', rawInput: mode === 'permission-check' ? { command: 'echo unsafe' } : { path: 'example.txt' } };
@@ -39,6 +50,23 @@ rl.on('line', (line) => {
       send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: message.params?.sessionId ?? 'fake-session-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Hello from fake ACP' } } } });
     }
     send({ jsonrpc: '2.0', id: message.id, result: { stopReason: 'end_turn' } });
+  } else if (message.id === 'fake-fs-read-1') {
+    if (message.error) {
+      send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'fake-session-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `FS_READ_ERROR:${message.error.message}` } } } });
+      send({ jsonrpc: '2.0', id: pendingPromptId, result: { stopReason: 'end_turn' } });
+    } else {
+      send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'fake-session-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `FS_READ:${message.result?.content}` } } } });
+      send({ jsonrpc: '2.0', id: 'fake-fs-write-1', method: 'fs/write_text_file', params: {
+        sessionId: 'fake-session-1', path: `${sessionCwd}/output.txt`, content: 'written through ACP proxy',
+      } });
+    }
+  } else if (message.id === 'fake-fs-write-1') {
+    if (!message.error) {
+      send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'fake-session-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'FS_WRITE:ok' } } } });
+    } else {
+      send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'fake-session-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `FS_WRITE_ERROR:${message.error.message}` } } } });
+    }
+    send({ jsonrpc: '2.0', id: pendingPromptId, result: { stopReason: 'end_turn' } });
   } else if (message.id === 'fake-permission-1') {
     send({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: message.params?.sessionId ?? 'fake-session-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `PERMISSION:${message.result?.outcome?.outcome ?? 'missing'}` } } } });
   } else if (message.method === 'session/cancel') {
