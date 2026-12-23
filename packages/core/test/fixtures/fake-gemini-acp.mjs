@@ -20,6 +20,14 @@ rl.on('line', (line) => {
   } else if (message.method === 'session/load') {
     send({ jsonrpc: '2.0', id: message.id, result: { sessionId: message.params?.sessionId } });
   } else if (message.method === 'session/prompt') {
+    if (message.params?.prompt?.[0]?.text?.startsWith('filesystem-write-denied-check:')) {
+      pendingPromptId = message.id;
+      const deniedPath = message.params.prompt[0].text.slice('filesystem-write-denied-check:'.length);
+      send({ jsonrpc: '2.0', id: 'fake-fs-write-1', method: 'fs/write_text_file', params: {
+        sessionId: message.params?.sessionId ?? 'fake-session-1', path: deniedPath, content: 'must not be written',
+      } });
+      return;
+    }
     if (message.params?.prompt?.[0]?.text === 'filesystem-check' || message.params?.prompt?.[0]?.text?.startsWith('filesystem-denied-check:')) {
       pendingPromptId = message.id;
       const deniedPath = message.params?.prompt?.[0]?.text?.startsWith('filesystem-denied-check:')
