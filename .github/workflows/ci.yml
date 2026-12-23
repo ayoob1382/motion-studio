@@ -85,7 +85,7 @@ jobs:
   # Kept as a single serial job to avoid the runner contention that cancelled the earlier macOS matrix.
   renderer-macos-smoke:
     name: renderer macOS smoke
-    runs-on: macos-14
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
