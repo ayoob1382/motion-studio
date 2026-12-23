@@ -35,7 +35,7 @@ const SUBS: RuntimeSubtitles = {
     // Taller than the lane (17 lines of 64 px): it may give up the margin, never cross the top safe edge.
     { start: 3600, end: 4000, text: Array.from({ length: 17 }, () => 'ab').join('\n') },
   ],
-};;
+};
 
 describe.skipIf(!chrome)('drawn subtitles in Chrome', () => {
   let work: string;
@@ -87,7 +87,7 @@ describe.skipIf(!chrome)('drawn subtitles in Chrome', () => {
           direction: getComputedStyle(document.querySelector('.ms-subs-box')).direction,
           on: [...document.querySelectorAll('[data-ms-word][data-on="true"]')].map((s) => s.textContent), font: document.fonts.check('bold 64px Mono') };
       })()`);
-      expect(r.text).toBe('سلام فراچی،\\nبه دنیای موشن گرافیک خوش آمدید');
+      expect(r.text).toBe('سلام فراچی،\nبه دنیای موشن گرافیک خوش آمدید');
       expect(r.on).toEqual(['دنیای']);
       expect(r.direction).toBe('rtl');
       expect(r.font).toBe(true);
@@ -121,10 +121,10 @@ describe.skipIf(!chrome)('drawn subtitles in Chrome', () => {
       expect(tall.bottom).toBeLessThanOrEqual(H - SAFE.bottom + 0.5);
       // Persian subtitles and ordinary text clips must both resolve to RTL in real Chrome.
       await page.eval('window.__ms.seek(4.5)');
-      const rtl = await page.eval<{ textDirection: string; text: string }>(\`(() => ({
+      const rtl = await page.eval<{ textDirection: string; text: string }>(`(() => ({
         textDirection: getComputedStyle(document.querySelector('[data-clip-id="rtl-title"] .ms-content')).direction,
         text: document.querySelector('[data-clip-id="rtl-title"] .ms-content').textContent,
-      }))()\`);
+      }))()`);
       expect(rtl.textDirection).toBe('rtl');
       expect(rtl.text).toBe('سلام فراچی');
     } finally {
