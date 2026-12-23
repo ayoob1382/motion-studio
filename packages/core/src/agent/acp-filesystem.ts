@@ -20,7 +20,7 @@ export function acpPathGlobMatches(pattern: string, candidate: string): boolean 
     const char = pattern[i]!;
     if (char === '\\' && i + 1 < pattern.length) source += charEscape(pattern[++i]!);
     else if (char === '*') {
-      if (pattern[i + 1] === '*') { i++; source += '.*'; }
+      if (pattern[i + 1] === '*') { i++; if (pattern[i + 1] === '/') { i++; source += '(?:.*/)?'; } else source += '.*'; }
       else source += '[^/]*';
     } else source += charEscape(char);
   }
@@ -109,8 +109,17 @@ export class AcpFilesystemProxy {
 
     const roots = await canonicalRoots(this.policy.writeRoots);
     const root = roots.find((candidate) => within(candidate, requested));
+    const realProjectRoot = await realpath(this.policy.projectRoot).catch(() => null);
+    const originalProjectRoot = resolve(this.policy.projectRoot);
+    const normalizedGlobs = this.policy.denyWriteGlobs.map((pattern) => {
+      if (!realProjectRoot) return pattern;
+      const prefix = originalProjectRoot.endsWith(sep) ? originalProjectRoot : originalProjectRoot + sep;
+      return pattern === originalProjectRoot ? realProjectRoot
+        : pattern.startsWith(prefix) ? realProjectRoot + pattern.slice(originalProjectRoot.length)
+        : pattern;
+    });
     if (!root || requested === root || await denied(requested, this.policy.denyWriteFiles, this.policy.denyWriteDirs) ||
-        this.policy.denyWriteGlobs.some((pattern) => acpPathGlobMatches(pattern, requested))) {
+        normalizedGlobs.some((pattern) => acpPathGlobMatches(pattern, requested))) {
       throw new Error('ACP filesystem write is outside the authorized policy');
     }
 
