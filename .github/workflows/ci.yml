@@ -37,12 +37,13 @@ jobs:
 
       - name: Ensure ffmpeg
         if: runner.os == 'Linux'
-        timeout-minutes: 10
+        # Ubuntu 26.04 hosted runners can take longer to download the FFmpeg dependency set.
+        timeout-minutes: 30
         run: |
           set -euo pipefail
           if ! command -v ffmpeg >/dev/null 2>&1; then
             timeout 8m sudo apt-get update -o Acquire::Retries=2 -o Acquire::http::Timeout=30
-            timeout 8m sudo apt-get install -y --no-install-recommends ffmpeg
+            timeout 20m sudo apt-get install -y --no-install-recommends ffmpeg
           fi
           ffmpeg -version
 
