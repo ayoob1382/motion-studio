@@ -92,6 +92,10 @@ jobs:
         if: matrix.shard == 1
       - run: pnpm check:i18n
         if: matrix.shard == 1
+      # Build the runtime with the package's CLI before Vitest starts. The Vitest
+      # programmatic global setup does not reliably emit tsup bundles on Windows.
+      - name: Build composition runtime for tests
+        run: pnpm --filter @motion-studio/composition-runtime build
       - run: pnpm test --shard=${{ matrix.shard }}/3
         env:
           # Chrome and ffmpeg integration suites must run rather than silently skip.
