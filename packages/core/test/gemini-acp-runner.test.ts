@@ -251,6 +251,42 @@ describe('GeminiAcpRunner', () => {
     expect(JSON.stringify(events)).not.toContain('must not be exposed');
   });
 
+  it('enforces protected-file, protected-glob, and read-only write denials through the ACP request/response path', async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-write-denied-'));
+    dirs.push(cwd);
+    const protectedFile = join(cwd, 'locked.txt');
+    await writeFile(protectedFile, 'original');
+    const creativeDir = join(cwd, 'creatives', 'draft');
+    await import('node:fs/promises').then(({ mkdir }) => mkdir(creativeDir, { recursive: true }));
+    const globDenied = join(creativeDir, 'creative.json');
+    await writeFile(globDenied, '{"original":true}');
+    const cases = [
+      { path: protectedFile, writeRoots: [cwd], denyWriteFiles: [protectedFile], denyWriteDirs: [], denyWriteGlobs: [] },
+      { path: globDenied, writeRoots: [cwd], denyWriteFiles: [], denyWriteDirs: [], denyWriteGlobs: [join(cwd, 'creatives', '*', 'creative.json')] },
+      { path: join(cwd, 'readonly.txt'), writeRoots: [], denyWriteFiles: [], denyWriteDirs: [], denyWriteGlobs: [] },
+    ];
+    for (const item of cases) {
+      const events: AgentEvent[] = [];
+      const run = new GeminiAcpRunner([process.execPath, FAKE]).start(
+        {
+          cwd, prompt: `filesystem-write-denied-check:${item.path}`,
+          filesystemPolicy: {
+            projectRoot: cwd, readRoots: [cwd], writeRoots: item.writeRoots,
+            denyReadFiles: [], denyReadDirs: [], denyWriteFiles: item.denyWriteFiles,
+            denyWriteDirs: item.denyWriteDirs, denyWriteGlobs: item.denyWriteGlobs,
+            allowNetwork: true,
+          },
+        },
+        (event) => events.push(event),
+      );
+      await expect(run.done).resolves.toMatchObject({ status: 'succeeded', sessionId: 'fake-session-1' });
+      expect(events.some((event) => event.kind === 'text' && event.text.includes('FS_WRITE_ERROR:'))).toBe(true);
+      expect(JSON.stringify(events)).not.toContain('FS_WRITE:ok');
+    }
+    await expect(import('node:fs/promises').then(({ readFile }) => readFile(protectedFile, 'utf8'))).resolves.toBe('original');
+    await expect(import('node:fs/promises').then(({ readFile }) => readFile(globDenied, 'utf8'))).resolves.toBe('{"original":true}');
+  });
+
   it('fails closed when the job requires network isolation that Gemini ACP cannot enforce', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-network-policy-'));
     dirs.push(cwd);
