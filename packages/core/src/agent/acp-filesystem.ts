@@ -8,10 +8,17 @@ import type { AgentFilesystemPolicy } from './runner.ts';
 export type AcpFilesystemOperation = 'read' | 'write';
 
 function slash(path: string): string {
-  const normalized = path.split(String.fromCharCode(92)).join('/').replace(/\\/+$/, '');
-  return normalized.replace(/^([A-Za-z]):(?=\/|$)/, (_match, drive: string) => '/' + drive.toLowerCase()) || '/';
+  const normalized = path.split(String.fromCharCode(92)).join('/');
+  let end = normalized.length;
+  while (end > 1 && normalized[end - 1] === '/') end--;
+  const trimmed = normalized.slice(0, end);
+  if (trimmed.length >= 2 && trimmed[1] === ':') return '/' + trimmed[0]!.toLowerCase() + trimmed.slice(2);
+  return trimmed || '/';
 }
-function charEscape(value: string): string { return value.replace(/[.*+?^()|{}$[\\]\\]/g, '\\$&'); }
+function charEscape(value: string): string {
+  const special = '.+^$(){}|[]\\\\';
+  return special.includes(value) ? '\\\\' + value : value;
+}
 
 /** Match escaped absolute-path globs emitted by codebases.ts (backslash escapes literals, * and ** are wildcards). */
 export function acpPathGlobMatches(pattern: string, candidate: string): boolean {
@@ -31,7 +38,8 @@ function within(root: string, candidate: string): boolean {
   return rel === '' || (rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel));
 }
 function validatePath(path: unknown): string {
-  if (typeof path !== 'string' || !path || !isAbsolute(path) || /[\\0-\\x1f\\x7f]/.test(path)) {
+  if (typeof path !== 'string' || !path || !isAbsolute(path) ||
+      Array.from(path).some((char) => { const code = char.charCodeAt(0); return code < 32 || code === 127; })) {
     throw new Error('ACP filesystem path must be absolute and contain no control characters');
   }
   const normalized = resolve(path);
@@ -92,7 +100,7 @@ export class AcpFilesystemProxy {
     if (!Number.isSafeInteger(line) || (line as number) < 1 || !Number.isSafeInteger(limit) || (limit as number) < 0) {
       throw new Error('Invalid ACP read line/limit');
     }
-    const lines = result.split(/(?<=\\n)/);
+    const lines = result.match(/[^\n]*\n|[^\n]+$/g) ?? [];
     return { content: lines.slice((line as number) - 1, (line as number) - 1 + (limit as number)).join('') };
   }
 
