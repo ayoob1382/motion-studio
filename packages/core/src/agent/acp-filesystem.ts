@@ -16,8 +16,10 @@ function slash(path: string): string {
   return trimmed || '/';
 }
 function charEscape(value: string): string {
-  const special = '.+^$(){}|[]\\\\';
-  return special.includes(value) ? '\\\\' + value : value;
+  const special = '.+^$(){}|[]';
+  return special.includes(value) || value === String.fromCharCode(92)
+    ? String.fromCharCode(92) + value
+    : value;
 }
 
 /** Match escaped absolute-path globs emitted by codebases.ts (backslash escapes literals, * and ** are wildcards). */
