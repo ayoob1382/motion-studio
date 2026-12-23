@@ -85,8 +85,8 @@ jobs:
   # The same Chrome/FFmpeg render, audio, subtitle and process-cleanup checks are exercised on Linux.
   renderer-linux-smoke:
     name: renderer Linux smoke
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -96,12 +96,12 @@ jobs:
           cache: pnpm
 
       - name: Ensure FFmpeg
-        timeout-minutes: 10
+        timeout-minutes: 20
         run: |
           set -euo pipefail
           if ! command -v ffmpeg >/dev/null 2>&1; then
-            sudo apt-get update -o Acquire::Retries=2 -o Acquire::http::Timeout=30
-            sudo apt-get install -y --no-install-recommends ffmpeg
+            timeout 12m sudo apt-get update -o Acquire::Retries=2 -o Acquire::http::Timeout=30
+            timeout 12m sudo apt-get install -y --no-install-recommends ffmpeg
           fi
           ffmpeg -version
 
