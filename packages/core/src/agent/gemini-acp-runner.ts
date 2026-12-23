@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { AcpConnection, type AcpNotification, type AcpRequest } from './acp-connection.ts';
+import { AcpFilesystemProxy } from './acp-filesystem.ts';
 import type { AgentRun, AgentRunner, AgentTurnRequest } from './runner.ts';
 import type { AgentEvent } from '@motion-studio/shared';
 
@@ -77,7 +78,7 @@ export class GeminiAcpRunner implements AgentRunner {
     if (!bin) throw new Error('Gemini ACP command is empty');
     const unsupported = [
       req.settings ? 'sandbox/settings policy' : null,
-      req.filesystemPolicy && (req.filesystemPolicy.readRoots.length > 0 || req.filesystemPolicy.writeRoots.length > 0) ? 'host-enforced filesystem policy (ACP filesystem proxy not implemented)' : null,
+      
       req.allowedTools?.length ? 'allowed tool rules' : null,
       req.disallowedTools?.length ? 'denied tool rules' : null,
       req.addDirs?.length ? 'additional read directories' : null,
@@ -123,6 +124,7 @@ export class GeminiAcpRunner implements AgentRunner {
     }
 
     let sessionId: string | undefined;
+    let filesystem: AcpFilesystemProxy | undefined;
     let cancelled = false;
     let settled = false;
     let killTimer: NodeJS.Timeout | undefined;
@@ -184,6 +186,14 @@ export class GeminiAcpRunner implements AgentRunner {
     };
 
     const onRequest = async (request: AcpRequest) => {
+      if (request.method === 'fs/read_text_file') {
+        if (!filesystem) throw new Error('ACP filesystem reads are not enabled for this job');
+        return filesystem.read((request.params ?? {}) as { sessionId?: unknown; path?: unknown; line?: unknown; limit?: unknown });
+      }
+      if (request.method === 'fs/write_text_file') {
+        if (!filesystem) throw new Error('ACP filesystem writes are not enabled for this job');
+        return filesystem.write((request.params ?? {}) as { sessionId?: unknown; path?: unknown; content?: unknown });
+      }
       if (request.method === 'session/request_permission') {
         // ACP metadata is the only accepted identity source. Never infer a tool from its display title.
         // The studio MCP server independently enforces this same launcher-generated allowlist and routes
@@ -233,7 +243,7 @@ export class GeminiAcpRunner implements AgentRunner {
         await connection.request('initialize', {
           protocolVersion: 1,
           clientInfo: { name: 'motion-studio', version: '0.0.0' },
-          clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+          clientCapabilities: { fs: { readTextFile: Boolean(req.filesystemPolicy?.readRoots.length), writeTextFile: Boolean(req.filesystemPolicy?.writeRoots.length) }, terminal: false },
         }, timeout);
         if (cancelled) return;
         const session = isValidSessionId(req.resumeSessionId)
@@ -242,6 +252,7 @@ export class GeminiAcpRunner implements AgentRunner {
         const resolvedSessionId = session.sessionId ?? req.resumeSessionId;
         if (typeof resolvedSessionId !== 'string' || !resolvedSessionId) throw new Error('Gemini ACP returned no session ID');
         sessionId = resolvedSessionId;
+        if (req.filesystemPolicy) filesystem = new AcpFilesystemProxy(req.filesystemPolicy, sessionId);
         emit({ kind: 'session', sessionId, ...(req.model ? { model: req.model } : {}) });
         if (cancelled) return;
         // A full agent turn can legitimately run much longer than ACP setup calls (rendering, tool chains, etc.).
