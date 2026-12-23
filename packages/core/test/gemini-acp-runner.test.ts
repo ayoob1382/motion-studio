@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { link, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -293,6 +293,41 @@ describe('GeminiAcpRunner', () => {
     await expect(import('node:fs/promises').then(({ readFile }) => readFile(protectedFile, 'utf8'))).resolves.toBe('original');
     await expect(import('node:fs/promises').then(({ readFile }) => readFile(globDenied, 'utf8'))).resolves.toBe('{"original":true}');
     await expect(import('node:fs/promises').then(({ readFile }) => readFile(dirDenied, 'utf8'))).resolves.toBe('protected directory');
+  });
+
+  it('rejects symlink and hard-linked write targets through the ACP request/response path', async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-link-write-'));
+    dirs.push(cwd);
+    const outsideDir = await mkdtemp(join(tmpdir(), 'motion-studio-acp-link-target-'));
+    dirs.push(outsideDir);
+    const outsidePath = join(outsideDir, 'important.txt');
+    await writeFile(outsidePath, 'must remain unchanged');
+    const symlinkPath = join(cwd, 'symlink-target.txt');
+    const hardlinkPath = join(cwd, 'hardlink-target.txt');
+    await symlink(outsidePath, symlinkPath);
+    await link(outsidePath, hardlinkPath);
+
+    for (const target of [symlinkPath, hardlinkPath]) {
+      const events: AgentEvent[] = [];
+      const run = new GeminiAcpRunner([process.execPath, FAKE]).start(
+        {
+          cwd, prompt: `filesystem-write-denied-check:${target}`,
+          filesystemPolicy: {
+            projectRoot: cwd, readRoots: [cwd], writeRoots: [cwd],
+            denyReadFiles: [], denyReadDirs: [], denyWriteFiles: [], denyWriteDirs: [], denyWriteGlobs: [],
+            allowNetwork: true,
+          },
+        },
+        (event) => events.push(event),
+      );
+      await expect(run.done).resolves.toMatchObject({ status: 'succeeded', sessionId: 'fake-session-1' });
+      expect(events.some((event) => event.kind === 'text' && event.text.includes('FS_WRITE_ERROR:'))).toBe(true);
+      expect(JSON.stringify(events)).not.toContain('FS_WRITE:ok');
+      expect(JSON.stringify(events)).not.toContain(outsidePath);
+    }
+
+    await expect(import('node:fs/promises').then(({ readFile }) => readFile(outsidePath, 'utf8')))
+      .resolves.toBe('must remain unchanged');
   });
 
   it('fails closed when the job requires network isolation that Gemini ACP cannot enforce', async () => {
