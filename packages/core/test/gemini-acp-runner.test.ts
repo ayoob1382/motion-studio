@@ -192,7 +192,7 @@ describe('GeminiAcpRunner', () => {
         filesystemPolicy: {
           projectRoot: cwd, readRoots: [cwd], writeRoots: [cwd],
           denyReadFiles: [], denyReadDirs: [], denyWriteFiles: [], denyWriteDirs: [], denyWriteGlobs: [],
-          allowNetwork: false,
+          allowNetwork: true,
         },
       },
       (event) => events.push(event),
@@ -247,6 +247,26 @@ describe('GeminiAcpRunner', () => {
     await expect(run.done).resolves.toMatchObject({ status: 'succeeded', sessionId: 'fake-session-1' });
     expect(events.some((event) => event.kind === 'text' && event.text.includes('FS_READ_ERROR:'))).toBe(true);
     expect(JSON.stringify(events)).not.toContain('must not be exposed');
+  });
+
+  it('fails closed when the job requires network isolation that Gemini ACP cannot enforce', async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-network-policy-'));
+    dirs.push(cwd);
+    const run = new GeminiAcpRunner([process.execPath, FAKE]).start(
+      {
+        cwd, prompt: 'hello',
+        filesystemPolicy: {
+          projectRoot: cwd, readRoots: [cwd], writeRoots: [],
+          denyReadFiles: [], denyReadDirs: [], denyWriteFiles: [], denyWriteDirs: [], denyWriteGlobs: [],
+          allowNetwork: false,
+        },
+      },
+      () => {},
+    );
+    await expect(run.done).resolves.toMatchObject({
+      status: 'failed', startFailed: true,
+      error: expect.stringContaining('network isolation policy'),
+    });
   });
 
   it('refuses launcher policy inputs it cannot enforce yet', async () => {
