@@ -1,4 +1,3 @@
-# CI workflow; this comment-only change triggers the first run after Actions was enabled.
 name: CI
 
 on:
@@ -10,27 +9,21 @@ on:
 permissions:
   contents: read
 
-# Keep push and pull-request runs in separate groups, and never cancel an in-flight
-# matrix run just because a newer commit or rerun was queued.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
-  test-ubuntu:
+  test:
     strategy:
       fail-fast: false
-      # Limit simultaneous hosted runners; this suite is expensive on macOS and PRs
-      # should not fan out into duplicate queued jobs.
-      max-parallel: 3
+      # Validate on Linux and Windows; three shards per OS.
+      max-parallel: 6
       matrix:
-        os: [ubuntu-latest]
-        # The suite in three parts per system, side by side (the macOS suite alone took about 30 minutes; the repo is public,
-        # so the extra runners cost nothing). Typecheck, i18n and build run once per system, in part 1.
+        os: [ubuntu-latest, windows-2025]
         shard: [1, 2, 3]
     name: test (${{ matrix.os }}, ${{ matrix.shard }}/3)
     runs-on: ${{ matrix.os }}
-    # A part takes about 10 minutes on macOS; a hang must not hold a runner for GitHub's 6 hours.
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -39,34 +32,61 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - name: Install ffmpeg
-        run: ${{ matrix.os == 'macos-latest' && 'brew install ffmpeg' || 'sudo apt-get update && sudo apt-get install -y ffmpeg' }}
-      # The renderer's integration tests need a real Chrome (never downloaded by the tests). GitHub's runner images ship
-      # Google Chrome; install it when an image does not. Chromium's own sandbox stays on: never --no-sandbox.
-      # Linux: Ubuntu 24.04 restricts unprivileged user namespaces through AppArmor
-      # (kernel.apparmor_restrict_unprivileged_userns=1), and Chromium's namespace sandbox needs them. Lift the restriction on
-      # this throwaway VM (older kernels use kernel.unprivileged_userns_clone), then prove a sandboxed headless launch works
-      # (scripts/ci-chrome-probe.sh: CI-safe flags and a hard deadline; on macOS a bare --dump-dom never exited).
-      - name: Ensure Chrome (sandboxed)
+
+      - name: Install ffmpeg (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Install ffmpeg (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg --no-progress -y
+          }
+          ffmpeg -version
+
+      # Ubuntu 24.04 restricts unprivileged user namespaces through AppArmor.
+      # Lift the restriction on this throwaway VM so Chrome can retain its sandbox.
+      - name: Ensure Chrome (Ubuntu, sandboxed)
+        if: runner.os == 'Linux'
         shell: bash
         timeout-minutes: 10
         run: |
           set -euo pipefail
-          if [ "$RUNNER_OS" = "macOS" ]; then
-            CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-            [ -x "$CHROME" ] || brew install --cask google-chrome
-          else
-            if ! command -v google-chrome >/dev/null; then
-              wget -q -O "$RUNNER_TEMP/chrome.deb" https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
-              sudo apt-get install -y "$RUNNER_TEMP/chrome.deb"
-            fi
-            CHROME="$(command -v google-chrome)"
-            if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi
-            if [ -e /proc/sys/kernel/unprivileged_userns_clone ]; then sudo sysctl -w kernel.unprivileged_userns_clone=1; fi
+          if ! command -v google-chrome >/dev/null; then
+            wget -q -O "$RUNNER_TEMP/chrome.deb" https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+            sudo apt-get install -y "$RUNNER_TEMP/chrome.deb"
           fi
+          CHROME="$(command -v google-chrome)"
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi
+          if [ -e /proc/sys/kernel/unprivileged_userns_clone ]; then sudo sysctl -w kernel.unprivileged_userns_clone=1; fi
           "$CHROME" --version
           bash scripts/ci-chrome-probe.sh "$CHROME" 120
           echo "CHROME_PATH=$CHROME" >> "$GITHUB_ENV"
+
+      # Windows hosted images include Google Chrome and Git Bash. Convert the executable
+      # path for the existing bounded Chrome probe; keep Chrome's sandbox enabled.
+      - name: Ensure Chrome (Windows, sandboxed)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $candidates = @(
+            "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
+            "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe"
+          )
+          $chrome = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $chrome) { throw "Google Chrome was not found on this Windows runner." }
+          & $chrome --version
+          "CHROME_PATH=$chrome" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          $bashChrome = & bash -lc "cygpath -u '$($chrome -replace "'", "'\''")'"
+          if ($LASTEXITCODE -ne 0) { throw "Could not convert Chrome path for Git Bash." }
+          & bash scripts/ci-chrome-probe.sh $bashChrome.Trim() 120
+          if ($LASTEXITCODE -ne 0) { throw "Sandboxed Chrome probe failed." }
+
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
         if: matrix.shard == 1
@@ -74,178 +94,7 @@ jobs:
         if: matrix.shard == 1
       - run: pnpm test --shard=${{ matrix.shard }}/3
         env:
-          # The Chrome and ffmpeg integration tests (composition runtime, server and renderer) fail instead of skipping.
+          # Chrome and ffmpeg integration suites must run rather than silently skip.
           MS_REQUIRE_CHROME: '1'
       - run: pnpm build
         if: matrix.shard == 1
-
-
-  test-macos:
-    strategy:
-      fail-fast: false
-      # Limit simultaneous hosted runners; this suite is expensive on macOS and PRs
-      # should not fan out into duplicate queued jobs.
-      # Run macOS shards one at a time to avoid simultaneous runner allocation pressure.
-      max-parallel: 1
-      matrix:
-        os: [macos-latest]
-        # The suite in three parts per system, side by side (the macOS suite alone took about 30 minutes; the repo is public,
-        # so the extra runners cost nothing). Typecheck, i18n and build run once per system, in part 1.
-        shard: [1, 2, 3]
-    name: test (${{ matrix.os }}, ${{ matrix.shard }}/3)
-    runs-on: ${{ matrix.os }}
-    # A part takes about 10 minutes on macOS; a hang must not hold a runner for GitHub's 6 hours.
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-      - name: Install ffmpeg
-        run: ${{ matrix.os == 'macos-latest' && 'brew install ffmpeg' || 'sudo apt-get update && sudo apt-get install -y ffmpeg' }}
-      # The renderer's integration tests need a real Chrome (never downloaded by the tests). GitHub's runner images ship
-      # Google Chrome; install it when an image does not. Chromium's own sandbox stays on: never --no-sandbox.
-      # Linux: Ubuntu 24.04 restricts unprivileged user namespaces through AppArmor
-      # (kernel.apparmor_restrict_unprivileged_userns=1), and Chromium's namespace sandbox needs them. Lift the restriction on
-      # this throwaway VM (older kernels use kernel.unprivileged_userns_clone), then prove a sandboxed headless launch works
-      # (scripts/ci-chrome-probe.sh: CI-safe flags and a hard deadline; on macOS a bare --dump-dom never exited).
-      - name: Ensure Chrome (sandboxed)
-        shell: bash
-        timeout-minutes: 10
-        run: |
-          set -euo pipefail
-          if [ "$RUNNER_OS" = "macOS" ]; then
-            CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-            [ -x "$CHROME" ] || brew install --cask google-chrome
-          else
-            if ! command -v google-chrome >/dev/null; then
-              wget -q -O "$RUNNER_TEMP/chrome.deb" https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
-              sudo apt-get install -y "$RUNNER_TEMP/chrome.deb"
-            fi
-            CHROME="$(command -v google-chrome)"
-            if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi
-            if [ -e /proc/sys/kernel/unprivileged_userns_clone ]; then sudo sysctl -w kernel.unprivileged_userns_clone=1; fi
-          fi
-          "$CHROME" --version
-          bash scripts/ci-chrome-probe.sh "$CHROME" 120
-          echo "CHROME_PATH=$CHROME" >> "$GITHUB_ENV"
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
-        if: matrix.shard == 1
-      - run: pnpm check:i18n
-        if: matrix.shard == 1
-      - run: pnpm test --shard=${{ matrix.shard }}/3
-        env:
-          # The Chrome and ffmpeg integration tests (composition runtime, server and renderer) fail instead of skipping.
-          MS_REQUIRE_CHROME: '1'
-      - run: pnpm build
-        if: matrix.shard == 1
-
-  # GitHub-hosted macOS capacity can cancel a job before a runner is assigned.
-  # Retry ONLY cancelled matrix jobs that have no runner and no executed steps.
-  # Real test/build failures are deliberately never retried.
-  retry-unassigned-macos:
-    name: Retry unassigned macOS jobs
-    runs-on: ubuntu-latest
-    needs: [test-ubuntu, test-macos]
-    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-    timeout-minutes: 180
-    permissions:
-      actions: write
-      contents: read
-    steps:
-      - name: Retry jobs cancelled before runner assignment
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          GH_RUN_ID: ${{ github.run_id }}
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          api="repos/${GH_REPO}/actions/runs/${GH_RUN_ID}/jobs?filter=latest&per_page=100"
-          max_rounds=5
-          poll_seconds=20
-          max_polls=90
-
-          for round in $(seq 1 "$max_rounds"); do
-            jobs="$(gh api "$api")"
-            targets="$(jq -r '
-              .jobs[]
-              | select(.name | test("^test \\(macos-latest, [123]/3\\)$"))
-              | select(.conclusion == "cancelled")
-              | select((.runner_name == null) or (.runner_name == ""))
-              | select(((.steps // []) | length) == 0)
-              | [.id, .name] | @tsv
-            ' <<< "$jobs")"
-
-            if [ -z "$targets" ]; then
-              echo "No macOS jobs cancelled before runner assignment remain."
-              exit 0
-            fi
-
-            echo "Retry round $round/$max_rounds"
-            while IFS=$'\t' read -r old_id job_name; do
-              [ -n "$old_id" ] || continue
-              echo "Retrying $job_name (job $old_id); it had no runner and zero steps."
-
-              base_attempt="$(gh api "repos/${GH_REPO}/actions/runs/${GH_RUN_ID}" --jq '.run_attempt')"
-              if ! gh api --method POST "repos/${GH_REPO}/actions/jobs/${old_id}/rerun" >/dev/null; then
-                echo "::warning::Could not request retry for $job_name. Check Actions write permission and repository policy."
-                continue
-              fi
-
-              finished=false
-              for poll in $(seq 1 "$max_polls"); do
-                sleep "$poll_seconds"
-                latest_attempt="$(gh api "repos/${GH_REPO}/actions/runs/${GH_RUN_ID}" --jq '.run_attempt')"
-                if [ "$latest_attempt" -le "$base_attempt" ]; then
-                  continue
-                fi
-                attempt_api="repos/${GH_REPO}/actions/runs/${GH_RUN_ID}/attempts/${latest_attempt}/jobs?per_page=100"
-                latest="$(gh api "$attempt_api")"
-                current="$(jq -c --arg name "$job_name" '
-                  [.jobs[] | select(.name == $name)]
-                  | sort_by(.started_at // .completed_at // "")
-                  | last // empty
-                ' <<< "$latest")"
-
-                [ -n "$current" ] || continue
-                status="$(jq -r '.status' <<< "$current")"
-                conclusion="$(jq -r '.conclusion // ""' <<< "$current")"
-                runner="$(jq -r '.runner_name // ""' <<< "$current")"
-                current_id="$(jq -r '.id' <<< "$current")"
-                steps_count="$(jq -r '(.steps // []) | length' <<< "$current")"
-
-                # Wait until the retried job actually gets a runner and finishes.
-                if [ "$status" = "queued" ] || [ "$status" = "in_progress" ]; then
-                  echo "$job_name retry is $status (runner: ${runner:-not assigned yet})."
-                  continue
-                fi
-
-                if [ "$status" = "completed" ]; then
-                  echo "$job_name retry completed: ${conclusion:-unknown}; runner: ${runner:-none}; steps: $steps_count; job id: $current_id"
-                  finished=true
-                  break
-                fi
-              done
-
-              if [ "$finished" != true ]; then
-                echo "::warning::$job_name did not finish within the retry wait window; leaving it for the next CI attempt."
-              fi
-            done <<< "$targets"
-          done
-
-          remaining="$(gh api "$api" | jq -r '
-            [.jobs[]
-             | select(.name | test("^test \\(macos-latest, [123]/3\\)$"))
-             | select(.conclusion == "cancelled")
-             | select((.runner_name == null) or (.runner_name == ""))
-             | select(((.steps // []) | length) == 0)]
-            | length
-          ')"
-          if [ "$remaining" -gt 0 ]; then
-            echo "::warning::$remaining macOS job(s) are still unassigned after $max_rounds retry rounds."
-          fi
