@@ -218,7 +218,7 @@ describe('GeminiAcpRunner', () => {
         filesystemPolicy: {
           projectRoot: cwd, readRoots: [cwd], writeRoots: [cwd],
           denyReadFiles: [], denyReadDirs: [], denyWriteFiles: [], denyWriteDirs: [], denyWriteGlobs: [],
-          allowNetwork: false,
+          allowNetwork: true,
         },
       },
       (event) => events.push(event),
@@ -241,7 +241,7 @@ describe('GeminiAcpRunner', () => {
           projectRoot: cwd, readRoots: [cwd], writeRoots: [cwd],
           denyReadFiles: [secretPath], denyReadDirs: [],
           denyWriteFiles: [], denyWriteDirs: [], denyWriteGlobs: [],
-          allowNetwork: false,
+          allowNetwork: true,
         },
       },
       (event) => events.push(event),
