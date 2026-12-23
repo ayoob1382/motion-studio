@@ -80,3 +80,52 @@ jobs:
           MS_REQUIRE_CHROME: '1'
       - run: pnpm build
         if: matrix.shard == 1
+
+  # One bounded macOS run: real Chrome/FFmpeg rendering, audio timing, subtitles and process cleanup.
+  # Kept as a single serial job to avoid the runner contention that cancelled the earlier macOS matrix.
+  renderer-macos-smoke:
+    name: renderer macOS smoke
+    runs-on: macos-14
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Ensure ffmpeg
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            brew install ffmpeg
+          fi
+          ffmpeg -version
+
+      - name: Ensure Chrome
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+          if [ ! -x "$CHROME" ]; then
+            brew install --cask google-chrome
+          fi
+          "$CHROME" --version
+          echo "CHROME_PATH=$CHROME" >> "$GITHUB_ENV"
+
+      - run: pnpm install --frozen-lockfile
+      - name: Build composition runtime for tests
+        run: pnpm --filter @motion-studio/composition-runtime build
+      - name: Real render, audio, subtitles and process-cleanup tests
+        env:
+          MS_REQUIRE_CHROME: '1'
+        run: >
+          pnpm exec vitest run
+          packages/core/test/render-jobs.chrome.test.ts
+          packages/core/test/render-media.chrome.test.ts
+          packages/core/test/render-quality.chrome.test.ts
+          packages/core/test/render-process.chrome.test.ts
+          packages/core/test/localization-render.chrome.test.ts
+          packages/composition-runtime/test/subtitles-template.chrome.test.ts
