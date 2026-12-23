@@ -81,11 +81,11 @@ jobs:
       - run: pnpm build
         if: matrix.shard == 1
 
-  # One bounded macOS run: real Chrome/FFmpeg rendering, audio timing, subtitles and process cleanup.
-  # Kept as a single serial job to avoid the runner contention that cancelled the earlier macOS matrix.
-  renderer-macos-smoke:
-    name: renderer macOS smoke
-    runs-on: macos-15-intel
+  # The renderer smoke suite is OS-portable: run it on Ubuntu rather than waiting for scarce macOS-hosted runners.
+  # The same Chrome/FFmpeg render, audio, subtitle and process-cleanup checks are exercised on Linux.
+  renderer-linux-smoke:
+    name: renderer Linux smoke
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -95,24 +95,29 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      - name: Ensure ffmpeg
+      - name: Ensure FFmpeg
         timeout-minutes: 10
         run: |
           set -euo pipefail
           if ! command -v ffmpeg >/dev/null 2>&1; then
-            brew install ffmpeg
+            sudo apt-get update -o Acquire::Retries=2 -o Acquire::http::Timeout=30
+            sudo apt-get install -y --no-install-recommends ffmpeg
           fi
           ffmpeg -version
 
-      - name: Ensure Chrome
+      - name: Ensure Chrome (Ubuntu, sandboxed)
         timeout-minutes: 10
         run: |
           set -euo pipefail
-          CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-          if [ ! -x "$CHROME" ]; then
-            brew install --cask google-chrome
+          if ! command -v google-chrome >/dev/null 2>&1; then
+            wget -q -O "$RUNNER_TEMP/chrome.deb" https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+            sudo apt-get install -y "$RUNNER_TEMP/chrome.deb"
           fi
+          CHROME="$(command -v google-chrome)"
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi
+          if [ -e /proc/sys/kernel/unprivileged_userns_clone ]; then sudo sysctl -w kernel.unprivileged_userns_clone=1; fi
           "$CHROME" --version
+          bash scripts/ci-chrome-probe.sh "$CHROME" 120
           echo "CHROME_PATH=$CHROME" >> "$GITHUB_ENV"
 
       - run: pnpm install --frozen-lockfile
