@@ -188,11 +188,21 @@ export class GeminiAcpRunner implements AgentRunner {
     const onRequest = async (request: AcpRequest) => {
       if (request.method === 'fs/read_text_file') {
         if (!filesystem) throw new Error('ACP filesystem reads are not enabled for this job');
-        return filesystem.read((request.params ?? {}) as { sessionId?: unknown; path?: unknown; line?: unknown; limit?: unknown });
+        try {
+          return await filesystem.read((request.params ?? {}) as { sessionId?: unknown; path?: unknown; line?: unknown; limit?: unknown });
+        } catch {
+          // ACP errors are model-visible; never return host paths or raw filesystem diagnostics.
+          throw new Error('ACP filesystem read denied or unavailable');
+        }
       }
       if (request.method === 'fs/write_text_file') {
         if (!filesystem) throw new Error('ACP filesystem writes are not enabled for this job');
-        return filesystem.write((request.params ?? {}) as { sessionId?: unknown; path?: unknown; content?: unknown });
+        try {
+          return await filesystem.write((request.params ?? {}) as { sessionId?: unknown; path?: unknown; content?: unknown });
+        } catch {
+          // ACP errors are model-visible; never return host paths or raw filesystem diagnostics.
+          throw new Error('ACP filesystem write denied or unavailable');
+        }
       }
       if (request.method === 'session/request_permission') {
         // ACP metadata is the only accepted identity source. Never infer a tool from its display title.
