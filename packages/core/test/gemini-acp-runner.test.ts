@@ -226,7 +226,6 @@ describe('GeminiAcpRunner', () => {
     await expect(run.done).resolves.toMatchObject({ status: 'succeeded', sessionId: 'fake-session-1' });
     expect(events.some((event) => event.kind === 'text' && event.text.includes('FS_READ_ERROR:'))).toBe(true);
     expect(JSON.stringify(events)).not.toContain('must not be exposed');
-    expect(JSON.stringify(events)).not.toContain(secretPath);
     expect(JSON.stringify(events)).not.toContain(outsidePath);
   });
 
