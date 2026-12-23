@@ -109,7 +109,7 @@ describe('GeminiAcpRunner', () => {
   });
 
   it('denies MCP requests for unlisted tools and other servers', async () => {
-    for (const prompt of ['mcp-permission-unlisted', 'mcp-permission-other-server']) {
+    for (const prompt of ['mcp-permission-unlisted', 'mcp-permission-other-server', 'mcp-permission-foreign-session']) {
       const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-mcp-invalid-'));
       dirs.push(cwd);
       const mcpConfigPath = join(cwd, 'run.mcp.json');
@@ -207,7 +207,9 @@ describe('GeminiAcpRunner', () => {
   it('enforces outside-root read denial through the ACP request/response path', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-filesystem-denied-'));
     dirs.push(cwd);
-    const outsidePath = join(tmpdir(), 'motion-studio-acp-outside-secret.txt');
+    const outsideDir = await mkdtemp(join(tmpdir(), 'motion-studio-acp-outside-'));
+    dirs.push(outsideDir);
+    const outsidePath = join(outsideDir, 'secret.txt');
     await writeFile(outsidePath, 'must not be exposed');
     const events: AgentEvent[] = [];
     const run = new GeminiAcpRunner([process.execPath, FAKE]).start(
