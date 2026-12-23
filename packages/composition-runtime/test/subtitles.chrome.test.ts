@@ -47,9 +47,11 @@ describe.skipIf(!chrome)('drawn subtitles in Chrome', () => {
     mkdirSync(join(dir, 'assets'), { recursive: true });
     copyFileSync(FONT, join(dir, 'assets', 'mono.woff2'));
     writeFileSync(join(dir, 'composition.json'), JSON.stringify({
-      $schema: 'motion-studio/composition@1', width: W, height: H, fps: 30, duration: 4, background: '#1e3a5f',
-      fonts: [{ family: 'Mono', src: 'assets/mono.woff2' }], scenes: [{ id: 'all', start: 0, duration: 4 }],
-      tracks: [{ id: 'subs', kind: 'subtitles', clips: [{ id: 'subs', type: 'subtitles', start: 0, duration: 4, props: {
+      $schema: 'motion-studio/composition@1', width: W, height: H, fps: 30, duration: 5, background: '#1e3a5f',
+      fonts: [{ family: 'Mono', src: 'assets/mono.woff2' }], scenes: [{ id: 'all', start: 0, duration: 5 }],
+      tracks: [
+        { id: 'text', kind: 'text', clips: [{ id: 'rtl-title', type: 'text', start: 4, duration: 1, props: { x: 80, y: 120, width: 900, height: 100, text: 'سلام فراچی', fontSize: 64, color: '#ffffff', align: 'right' } }] },
+        { id: 'subs', kind: 'subtitles', clips: [{ id: 'subs', type: 'subtitles', start: 0, duration: 5, props: {
         fontSize: 64, fontWeight: 'bold', color: '#ffffff', position: 'bottom', margin: MARGIN, maxWidth: 0.86, align: 'center',
         background: '#000000b3', boxPadding: 20, boxRadius: 16, outlineColor: '#000000', outlineWidth: 2, shadow: true,
         entrance: 'pop', entranceSec: 0.2, highlight: { color: '#ffd400' },
@@ -112,6 +114,18 @@ describe.skipIf(!chrome)('drawn subtitles in Chrome', () => {
       expect(tall.bottom - tall.top).toBeGreaterThan(H - SAFE.top - SAFE.bottom - MARGIN);
       expect(tall.top).toBeGreaterThanOrEqual(SAFE.top - 0.5);
       expect(tall.bottom).toBeLessThanOrEqual(H - SAFE.bottom + 0.5);
+      // Persian subtitles and ordinary text clips must both resolve to RTL in real Chrome.
+      await page.eval('window.__ms.seek(4.5)');
+      const rtl = await page.eval<{ subtitleDirection: string; textDirection: string; subtitleText: string; text: string }>(`(() => ({
+        subtitleDirection: getComputedStyle(document.querySelector('.ms-subs-box')).direction,
+        textDirection: getComputedStyle(document.querySelector('[data-clip-id="rtl-title"] .ms-content')).direction,
+        subtitleText: document.querySelector('.ms-subs-box').textContent,
+        text: document.querySelector('[data-clip-id="rtl-title"] .ms-content').textContent,
+      }))()`);
+      expect(rtl.subtitleDirection).toBe('rtl');
+      expect(rtl.textDirection).toBe('rtl');
+      expect(rtl.subtitleText).toBe('سلام دنیا، این یک آزمایش است');
+      expect(rtl.text).toBe('سلام فراچی');
     } finally {
       await page.close();
     }
