@@ -226,6 +226,29 @@ describe('GeminiAcpRunner', () => {
     expect(JSON.stringify(events)).not.toContain('must not be exposed');
   });
 
+  it('enforces protected-file read denial through the ACP request/response path', async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-filesystem-protected-'));
+    dirs.push(cwd);
+    const secretPath = join(cwd, 'secret.txt');
+    await writeFile(secretPath, 'must not be exposed');
+    const events: AgentEvent[] = [];
+    const run = new GeminiAcpRunner([process.execPath, FAKE]).start(
+      {
+        cwd, prompt: `filesystem-denied-check:${secretPath}`,
+        filesystemPolicy: {
+          projectRoot: cwd, readRoots: [cwd], writeRoots: [cwd],
+          denyReadFiles: [secretPath], denyReadDirs: [],
+          denyWriteFiles: [], denyWriteDirs: [], denyWriteGlobs: [],
+          allowNetwork: false,
+        },
+      },
+      (event) => events.push(event),
+    );
+    await expect(run.done).resolves.toMatchObject({ status: 'succeeded', sessionId: 'fake-session-1' });
+    expect(events.some((event) => event.kind === 'text' && event.text.includes('FS_READ_ERROR:'))).toBe(true);
+    expect(JSON.stringify(events)).not.toContain('must not be exposed');
+  });
+
   it('refuses launcher policy inputs it cannot enforce yet', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-policy-'));
     dirs.push(cwd);
