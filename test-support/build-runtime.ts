@@ -5,7 +5,7 @@
  * sessions of composition-turns.test.ts) answered 404 for the runtime page without it. Tests that render build their own
  * copy into a temporary folder and do not depend on this.
  */
-import { readdirSync, statSync } from 'node:fs';
+import { copyFileSync, readdirSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -40,5 +40,8 @@ export default async function setup(): Promise<void> {
   const { build } = await import(pathToFileURL(createRequire(join(PKG, 'package.json')).resolve('tsup')).href) as { build(o: unknown): Promise<void> };
   const { runtimeBuildOptions } = await import(pathToFileURL(join(PKG, 'tsup.config.ts')).href) as { runtimeBuildOptions(outDir: string): object };
   await build({ ...runtimeBuildOptions(DIST), config: false });
+  // tsup's onSuccess hook is not a reliable post-build hook in every execution mode.
+  // Copy the HTML explicitly so CLI builds and Vitest global setup produce identical output.
+  copyFileSync(join(PKG, 'src', 'index.html'), join(DIST, 'index.html'));
   if (!upToDate()) throw new Error(`the composition runtime build did not produce ${OUTPUTS.join(', ')} in ${DIST}`);
 }
