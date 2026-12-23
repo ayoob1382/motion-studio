@@ -33,7 +33,10 @@ const TAGS: ReadonlySet<string> = new Set(SUPPORTED_LOCALES.map((x) => x.tag));
 export const isSupportedLocale = (tag: unknown): tag is LocaleTag => typeof tag === 'string' && TAGS.has(tag);
 export const isRtlLocale = (tag: string): boolean => {
   const base = tag.split('-')[0]!.toLowerCase();
-  return SUPPORTED_LOCALES.some((locale) => locale.tag.toLowerCase() === tag.toLowerCase() && locale.rtl)
+  // Locale path validation also receives well-formed regional tags such as fa-IR.
+  // They are not supported overlay tags, but their primary language still determines
+  // whether the refusal should explain the RTL limitation.
+  return SUPPORTED_LOCALES.some((locale) => locale.tag.toLowerCase() === base && locale.rtl)
     || (RTL_LOCALES as readonly string[]).includes(base);
 };
 /** The fallback font family for a locale's script, or null when the script needs none. */
