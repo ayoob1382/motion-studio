@@ -226,6 +226,8 @@ describe('GeminiAcpRunner', () => {
     await expect(run.done).resolves.toMatchObject({ status: 'succeeded', sessionId: 'fake-session-1' });
     expect(events.some((event) => event.kind === 'text' && event.text.includes('FS_READ_ERROR:'))).toBe(true);
     expect(JSON.stringify(events)).not.toContain('must not be exposed');
+    expect(JSON.stringify(events)).not.toContain(secretPath);
+    expect(JSON.stringify(events)).not.toContain(outsidePath);
   });
 
   it('enforces protected-file read denial through the ACP request/response path', async () => {
@@ -257,12 +259,17 @@ describe('GeminiAcpRunner', () => {
     const protectedFile = join(cwd, 'locked.txt');
     await writeFile(protectedFile, 'original');
     const creativeDir = join(cwd, 'creatives', 'draft');
+    const protectedDir = join(cwd, 'protected-area');
     await import('node:fs/promises').then(({ mkdir }) => mkdir(creativeDir, { recursive: true }));
+    await import('node:fs/promises').then(({ mkdir }) => mkdir(protectedDir, { recursive: true }));
     const globDenied = join(creativeDir, 'creative.json');
+    const dirDenied = join(protectedDir, 'inside.txt');
     await writeFile(globDenied, '{"original":true}');
+    await writeFile(dirDenied, 'protected directory');
     const cases = [
       { path: protectedFile, writeRoots: [cwd], denyWriteFiles: [protectedFile], denyWriteDirs: [], denyWriteGlobs: [] },
       { path: globDenied, writeRoots: [cwd], denyWriteFiles: [], denyWriteDirs: [], denyWriteGlobs: [join(cwd, 'creatives', '*', 'creative.json')] },
+      { path: dirDenied, writeRoots: [cwd], denyWriteFiles: [], denyWriteDirs: [protectedDir], denyWriteGlobs: [] },
       { path: join(cwd, 'readonly.txt'), writeRoots: [], denyWriteFiles: [], denyWriteDirs: [], denyWriteGlobs: [] },
     ];
     for (const item of cases) {
@@ -282,9 +289,11 @@ describe('GeminiAcpRunner', () => {
       await expect(run.done).resolves.toMatchObject({ status: 'succeeded', sessionId: 'fake-session-1' });
       expect(events.some((event) => event.kind === 'text' && event.text.includes('FS_WRITE_ERROR:'))).toBe(true);
       expect(JSON.stringify(events)).not.toContain('FS_WRITE:ok');
+      expect(JSON.stringify(events)).not.toContain(item.path);
     }
     await expect(import('node:fs/promises').then(({ readFile }) => readFile(protectedFile, 'utf8'))).resolves.toBe('original');
     await expect(import('node:fs/promises').then(({ readFile }) => readFile(globDenied, 'utf8'))).resolves.toBe('{"original":true}');
+    await expect(import('node:fs/promises').then(({ readFile }) => readFile(dirDenied, 'utf8'))).resolves.toBe('protected directory');
   });
 
   it('fails closed when the job requires network isolation that Gemini ACP cannot enforce', async () => {
