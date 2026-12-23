@@ -82,6 +82,6 @@ describe('AcpFilesystemProxy', () => {
   it('rejects oversized content and non-normalized paths', async () => {
     const { project, proxy } = await fixture();
     await expect(proxy.write({ sessionId: 'session-1', path: join(project, 'large.txt'), content: 'x'.repeat(1024 * 1024 + 1) })).rejects.toThrow('1 MiB');
-    await expect(proxy.read({ sessionId: 'session-1', path: join(project, 'folder', '..', 'notes.txt') })).rejects.toThrow('normalized');
+    await expect(proxy.read({ sessionId: 'session-1', path: `${project}/folder/../notes.txt` })).rejects.toThrow('normalized');
   });
 });
