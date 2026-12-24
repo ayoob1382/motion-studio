@@ -45,7 +45,7 @@ describe('buildBubblewrapCommand', () => {
       '--chdir', '/work/project', '--', '/usr/bin/node', '/work/project/worker.mjs', '--label', 'two words',
     ]));
     expect(result.args).not.toContain('sh');
-    expect(result.env).toEqual({ HOME: '/home/agent', TMPDIR: '/tmp', PATH: '/usr/bin:/bin' });
+    expect(result.env).toEqual({ HOME: '/home/agent', TMPDIR: '/tmp', PATH: '/usr/bin' });
   });
 
   it('creates each mountpoint directory once before mounting', () => {
