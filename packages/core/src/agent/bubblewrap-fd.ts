@@ -48,25 +48,43 @@ export async function pinBubblewrapMountSources(args: string[]): Promise<PinnedB
         throw new Error('Bubblewrap mount source did not resolve to a canonical absolute path');
       }
 
-      let current = await open('/', constants.O_RDONLY | constants.O_DIRECTORY);
+      const components = canonical.split('/').filter(Boolean);
+      const leaf = components.pop();
+      if (!leaf) throw new Error('Bubblewrap refuses the host root as a mount source');
+      let parent = await open('/', constants.O_RDONLY | constants.O_DIRECTORY);
+      let sourceHandle: Awaited<ReturnType<typeof open>> | undefined;
       try {
-        for (const component of canonical.split('/').filter(Boolean)) {
+        for (const component of components) {
           const next = await open(
-            `/proc/self/fd/${current.fd}/${component}`,
+            `/proc/self/fd/${parent.fd}/${component}`,
             constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
           );
-          await current.close();
-          current = next;
+          await parent.close();
+          parent = next;
         }
-        const pinnedPath = await realpath(`/proc/self/fd/${current.fd}`);
+        sourceHandle = await open(
+          `/proc/self/fd/${parent.fd}/${leaf}`,
+          constants.O_RDONLY | constants.O_NOFOLLOW,
+        );
+        const info = await sourceHandle.stat();
+        const isAllowedDirectory = info.isDirectory();
+        const isAllowedFile = info.isFile() && info.nlink === 1;
+        // The null device is the sole permitted special-file source: it masks
+        // an exact denied-read target without exposing any host data.
+        const isAllowedNullDevice = canonical === '/dev/null' && info.isCharacterDevice();
+        if (!isAllowedDirectory && !isAllowedFile && !isAllowedNullDevice) {
+          throw new Error('Bubblewrap mount source must be a directory, an unlinked regular file, or /dev/null');
+        }
+        const pinnedPath = await realpath(`/proc/self/fd/${sourceHandle.fd}`);
         if (pinnedPath !== canonical) {
           throw new Error('Bubblewrap mount source changed while it was being pinned');
         }
-        pinned.push(current);
+        pinned.push(sourceHandle);
+        sourceHandle = undefined;
         rewritten[mount.index] = `/proc/self/fd/${pinned.length + 2}`;
-      } catch (error) {
-        await current.close();
-        throw error;
+      } finally {
+        await sourceHandle?.close();
+        await parent.close();
       }
     }
   } catch (error) {
