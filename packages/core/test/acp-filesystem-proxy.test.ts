@@ -57,7 +57,7 @@ describe('AcpFilesystemProxy', () => {
     }, 'session-1');
 
     await expect(proxy.read({ sessionId: 'session-1', path: join(alias, 'notes.txt') }))
-      .resolves.toEqual({ content: 'first\\nsecond\\nthird\\n' });
+      .resolves.toEqual({ content: 'first\nsecond\nthird\n' });
     await expect(proxy.write({ sessionId: 'session-1', path: join(alias, 'created-through-alias.txt'), content: 'safe write' }))
       .resolves.toEqual({});
     await expect(readFile(join(project, 'created-through-alias.txt'), 'utf8')).resolves.toBe('safe write');
