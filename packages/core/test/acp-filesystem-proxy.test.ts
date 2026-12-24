@@ -46,6 +46,28 @@ describe('AcpFilesystemProxy', () => {
     await expect(proxy.read({ sessionId: 'session-1', path: join(project, 'secret.txt') })).rejects.toThrow('outside the authorized policy');
   });
 
+  it('honors an explicitly authorized symlinked project-root spelling', async () => {
+    const { base, project, policy } = await fixture();
+    const alias = join(base, 'project-alias');
+    await symlink(project, alias);
+    const proxy = new AcpFilesystemProxy({
+      ...policy,
+      readRoots: [alias],
+      writeRoots: [alias],
+    }, 'session-1');
+
+    await expect(proxy.read({ sessionId: 'session-1', path: join(alias, 'notes.txt') }))
+      .resolves.toEqual({ content: 'first\\nsecond\\nthird\\n' });
+    await expect(proxy.write({ sessionId: 'session-1', path: join(alias, 'created-through-alias.txt'), content: 'safe write' }))
+      .resolves.toEqual({});
+    await expect(readFile(join(project, 'created-through-alias.txt'), 'utf8')).resolves.toBe('safe write');
+
+    const nested = join(alias, 'nested-link');
+    await symlink(base, nested);
+    await expect(proxy.read({ sessionId: 'session-1', path: join(nested, 'outside', 'outside.txt') })).rejects.toThrow();
+    await expect(proxy.write({ sessionId: 'session-1', path: join(nested, 'new.txt'), content: 'blocked' })).rejects.toThrow();
+  });
+
   it('refuses symlink reads and hard-linked files', async () => {
     const { project, outside, proxy } = await fixture();
     await symlink(join(outside, 'outside.txt'), join(project, 'escape.txt'));
