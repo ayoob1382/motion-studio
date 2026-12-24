@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, realpath, rm, symlink } from 'node:fs/promises';
+import { mkdtemp, mkdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -31,6 +31,29 @@ describe('pinBubblewrapMountSources', () => {
       expect(pinned.stdio).toHaveLength(2);
       expect(await realpath(`/proc/self/fd/${Number(pinned.stdio[0])}`)).toBe(workspace);
       expect(await realpath(`/proc/self/fd/${Number(pinned.stdio[1])}`)).toBe(privateDir);
+    } finally {
+      await pinned.close();
+    }
+  });
+
+  it('pins regular-file and null-device mask sources as inherited descriptors', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'motion-studio-fd-files-'));
+    roots.push(root);
+    const protectedFile = join(root, 'locked.json');
+    await writeFile(protectedFile, '{}');
+
+    const pinned = await pinBubblewrapMountSources([
+      '--ro-bind', protectedFile, protectedFile,
+      '--ro-bind', '/dev/null', join(root, '.env'),
+    ]);
+    try {
+      expect(pinned.args).toEqual([
+        '--ro-bind', '/proc/self/fd/3', protectedFile,
+        '--ro-bind', '/proc/self/fd/4', join(root, '.env'),
+      ]);
+      expect(pinned.stdio).toHaveLength(2);
+      expect(await realpath(`/proc/self/fd/${Number(pinned.stdio[0])}`)).toBe(protectedFile);
+      expect(await realpath(`/proc/self/fd/${Number(pinned.stdio[1])}`)).toBe('/dev/null');
     } finally {
       await pinned.close();
     }
