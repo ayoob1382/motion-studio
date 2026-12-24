@@ -53,6 +53,7 @@ describe('buildBubblewrapCommand', () => {
     const dirs = result.args.flatMap((arg, index) => arg === '--dir' ? [result.args[index + 1]] : []);
     expect(dirs.filter((dir) => dir === '/work')).toHaveLength(1);
     expect(dirs.filter((dir) => dir === '/work/project')).toHaveLength(1);
+    expect(dirs.filter((dir) => dir === '/home/agent')).toHaveLength(1);
   });
 
   it('refuses job egress allowlists until an egress proxy exists', () => {
