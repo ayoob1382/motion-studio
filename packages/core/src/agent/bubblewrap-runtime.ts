@@ -54,7 +54,7 @@ export async function resolveBubblewrapCommandInput(input: BubblewrapCommandInpu
   const resolveDeniedDirectory = async (path: string, label: string): Promise<string> => {
     lexical(path, label);
     // Denials outside every readable root need no mount: the namespace cannot see them.
-    if (!readRoots.some((root) => inside(root, path))) return path;
+    if (![...readRoots, ...filesystem.readRoots].some((root) => inside(root, path))) return path;
     const resolved = await existing(path, label, 'directory');
     if (!readRoots.some((root) => inside(root, resolved))) {
       throw new Error(`Bubblewrap ${label} resolves outside every authorized read root`);
