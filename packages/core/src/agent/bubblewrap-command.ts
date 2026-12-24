@@ -107,12 +107,15 @@ export function buildBubblewrapCommand(input: BubblewrapCommandInput): Bubblewra
   ];
 
   // Recreate only the directories needed for the explicit runtime and workspace mounts.
-  for (const dir of destinationDirs([
-    ...runtime, ...readRoots, ...writeRoots, ...denyReadDirs, ...denyWriteDirs,
-    '/home/agent', '/tmp', '/proc', '/dev',
-  ])) args.push('--dir', dir);
-
-  args.push('--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp', '--tmpfs', '/home');
+  args.push('--dir', '/home', '--tmpfs', '/home', '--dir', '/tmp', '--tmpfs', '/tmp');
+  args.push('--dir', '/proc', '--proc', '/proc', '--dir', '/dev', '--dev', '/dev');
+  const requiredDirs = destinationDirs([
+    ...runtime, ...readRoots, ...writeRoots,
+    ...denyReadDirs.filter((denied) => readRoots.some((root) => isInside(root, denied))),
+    ...denyWriteDirs.filter((denied) => readRoots.some((root) => isInside(root, denied))),
+    '/home/agent',
+  ]).filter((dir) => !['/home', '/tmp', '/proc', '/dev'].includes(dir));
+  for (const dir of requiredDirs) args.push('--dir', dir);
   args.push('--dir', '/home/agent');
 
   for (const path of runtime) args.push('--ro-bind', path, path);
@@ -120,7 +123,7 @@ export function buildBubblewrapCommand(input: BubblewrapCommandInput): Bubblewra
   for (const path of writeRoots) args.push('--bind', path, path);
   // A read-deny directory is hidden; a write-deny directory remains readable but is mounted read-only.
   for (const path of denyWriteDirs.filter((denied) => readRoots.some((root) => isInside(root, denied)))) args.push('--ro-bind', path, path);
-  for (const path of denyReadDirs) args.push('--tmpfs', path);
+  for (const path of denyReadDirs.filter((denied) => readRoots.some((root) => isInside(root, denied)))) args.push('--tmpfs', path);
 
   args.push('--clearenv', '--setenv', 'HOME', '/home/agent', '--setenv', 'TMPDIR', '/tmp', '--setenv', 'PATH', '/usr/bin:/bin');
   args.push('--chdir', cwd, '--', executable, ...input.command.slice(1));
