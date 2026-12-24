@@ -74,10 +74,15 @@ describe('buildBubblewrapCommand', () => {
     expect(() => buildBubblewrapCommand({ ...input(), policy: p as AgentExecutionIsolationPolicy })).toThrow(/provider network access/);
   });
 
-  it('refuses unsupported file and glob deny rules rather than silently dropping them', () => {
+  it('masks exact denied-read and denied-write files while still refusing unsupported globs', () => {
     const fileDenied = policy();
     fileDenied.filesystem.denyReadFiles.push('/work/project/.env');
-    expect(() => buildBubblewrapCommand({ ...input(), policy: fileDenied })).toThrow(/file-level deny rules/);
+    fileDenied.filesystem.denyWriteFiles.push('/work/project/locked.json');
+    const result = buildBubblewrapCommand({ ...input(), policy: fileDenied });
+    expect(result.args).toEqual(expect.arrayContaining([
+      '--ro-bind', '/dev/null', '/work/project/.env',
+      '--ro-bind', '/work/project/locked.json', '/work/project/locked.json',
+    ]));
     const globDenied = policy();
     globDenied.filesystem.denyWriteGlobs.push('/work/project/creatives/*/activity.jsonl');
     expect(() => buildBubblewrapCommand({ ...input(), policy: globDenied })).toThrow(/denyWriteGlobs/);
