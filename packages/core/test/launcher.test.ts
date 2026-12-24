@@ -1086,3 +1086,37 @@ describe('nested agent configuration (decision 2066, point 3)', () => {
   });
 });
 const NESTED = ['CLAUDE.md', 'CLAUDE.local.md', '.claude', '.mcp.json'];
+
+describe('AgentLauncher provider-neutral execution isolation policy', () => {
+  it('passes separate provider and job egress decisions generated from the trusted job kind', async () => {
+    const seen: import('../src/agent/runner.ts').AgentTurnRequest[] = [];
+    const runner: AgentRunner = {
+      start: (req) => {
+        seen.push(req);
+        return { done: Promise.resolve({ status: 'succeeded' as const }), cancel: () => {} };
+      },
+    };
+    const dir = await newProject();
+    const launcher = testLauncher(runner, { settings: { extraAllowedDomains: ['assets.example.test'] } });
+
+    await (await launcher.start({
+      kind: 'creative', jobId: 'isolation-creative', projectSlug: 'acme', projectDir: dir,
+      codebases: [], request: { prompt: 'x' }, onEvent: () => {},
+    })).done;
+    await (await launcher.start({
+      kind: 'brand-analysis', jobId: 'isolation-readonly', projectSlug: 'acme', projectDir: dir,
+      codebases: [], request: { prompt: 'x' }, onEvent: () => {},
+    })).done;
+
+    expect(seen).toHaveLength(2);
+    expect(seen[0]?.executionIsolation?.network.providerEgress).toEqual({
+      mode: 'deny-until-configured', allowedDomains: [],
+    });
+    expect(seen[0]?.executionIsolation?.network.jobEgress).toMatchObject({
+      mode: 'allowlist', allowedDomains: expect.arrayContaining(['registry.npmjs.org', 'assets.example.test']),
+    });
+    expect(seen[1]?.executionIsolation?.network.jobEgress).toEqual({ mode: 'deny', allowedDomains: [] });
+    expect(seen[0]?.executionIsolation?.filesystem).toBe(seen[0]?.filesystemPolicy);
+    expect(seen[1]?.executionIsolation?.filesystem).toBe(seen[1]?.filesystemPolicy);
+  });
+});
