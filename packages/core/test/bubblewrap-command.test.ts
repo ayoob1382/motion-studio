@@ -56,6 +56,12 @@ describe('buildBubblewrapCommand', () => {
     expect(dirs.filter((dir) => dir === '/home/agent')).toHaveLength(1);
   });
 
+  it('refuses an offline launch when the filesystem policy grants network capability', () => {
+    const p = policy();
+    p.filesystem.allowNetwork = true;
+    expect(() => buildBubblewrapCommand({ ...input(), policy: p })).toThrow(/requests network access/);
+  });
+
   it('refuses job egress allowlists until an egress proxy exists', () => {
     const p = policy();
     p.network.jobEgress = { mode: 'allowlist', allowedDomains: ['registry.npmjs.org'] };
