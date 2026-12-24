@@ -1,4 +1,5 @@
 import { constants } from 'node:fs';
+import { lstat } from 'node:fs/promises';
 import { access, realpath, stat } from 'node:fs/promises';
 import { posix } from 'node:path';
 import type { BubblewrapCommandInput } from './bubblewrap-command.ts';
@@ -84,6 +85,32 @@ export async function resolveBubblewrapCommandInput(input: BubblewrapCommandInpu
 
   const denyReadDirs = await Promise.all(filesystem.denyReadDirs.map((path) => resolveDeniedDirectory(path, 'read-deny directory')));
   const denyWriteDirs = await Promise.all(filesystem.denyWriteDirs.map((path) => resolveDeniedDirectory(path, 'write-deny directory')));
+
+  const resolveDeniedFile = async (path: string, label: string, coveredDirectories: string[]): Promise<string> => {
+    lexical(path, label);
+    // A directory already hidden by a directory rule needs no second file mask.
+    if (coveredDirectories.includes(path)) return path;
+    // Denials outside every readable root are already unreachable in the namespace.
+    if (![...readRoots, ...filesystem.readRoots].some((root) => inside(root, path))) return path;
+    let info;
+    try { info = await lstat(path); }
+    catch { throw new Error(`Bubblewrap ${label} is missing or cannot be inspected`); }
+    if (info.isSymbolicLink() || !info.isFile()) {
+      throw new Error(`Bubblewrap ${label} must be an existing regular file, not a link or directory`);
+    }
+    if (info.nlink > 1) throw new Error(`Bubblewrap refuses a hard-linked ${label}`);
+    let resolved: string;
+    try { resolved = await realpath(path); }
+    catch { throw new Error(`Bubblewrap ${label} is missing or cannot be resolved`); }
+    if (!readRoots.some((root) => inside(root, resolved))) {
+      throw new Error(`Bubblewrap ${label} resolves outside every authorized read root`);
+    }
+    return resolved;
+  };
+  const denyReadFiles = await Promise.all(filesystem.denyReadFiles.map((path) =>
+    resolveDeniedFile(path, 'read-deny file', [...filesystem.denyReadDirs, ...denyReadDirs])));
+  const denyWriteFiles = await Promise.all(filesystem.denyWriteFiles.map((path) =>
+    resolveDeniedFile(path, 'write-deny file', denyWriteDirs)));
   const projectRoot = await existing(filesystem.projectRoot, 'project root', 'directory');
   if (unsafeRoot(projectRoot)) {
     throw new Error('Bubblewrap refuses a project root that resolves into a protected host system directory');
@@ -107,6 +134,8 @@ export async function resolveBubblewrapCommandInput(input: BubblewrapCommandInpu
         writeRoots,
         denyReadDirs,
         denyWriteDirs,
+        denyReadFiles,
+        denyWriteFiles,
       },
     },
   };
