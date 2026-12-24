@@ -12,7 +12,7 @@ export interface PinnedBubblewrapMountSources {
 }
 
 /**
- * Pin every --bind/--ro-bind source to an open directory descriptor.
+ * Pin every --bind/--ro-bind source to an inherited, verified file descriptor (directory, regular file, or /dev/null).
  *
  * Path components are opened one at a time relative to the preceding pinned
  * directory and with O_NOFOLLOW. This prevents a symlink swap in an ancestor
