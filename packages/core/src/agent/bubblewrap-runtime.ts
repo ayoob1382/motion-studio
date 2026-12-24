@@ -40,7 +40,20 @@ export async function resolveBubblewrapCommandInput(input: BubblewrapCommandInpu
   const bwrapPath = await existing(input.bwrapPath, 'host executable', 'file', true);
   const executable = await existing(input.command[0] ?? '', 'child executable', 'file', true);
   const cwd = await existing(input.cwd, 'working directory', 'directory');
-  const runtimeReadOnlyPaths = await Promise.all(input.runtimeReadOnlyPaths.map((path) => existing(path, 'runtime mount', 'directory')));
+  const runtimeReadOnlyPaths = await Promise.all(input.runtimeReadOnlyPaths.map(async (path) => {
+    const resolved = await existing(path, 'runtime mount', 'directory');
+    // Ubuntu's /lib, /lib64, /bin and /sbin are commonly symlinks into /usr.
+    // Preserve these well-known mount aliases so ELF interpreters retain their
+    // expected paths inside the namespace, but only when they resolve into /usr.
+    if (resolved !== path) {
+      const systemAlias = ['/lib', '/lib64', '/bin', '/sbin'].includes(path);
+      if (!systemAlias || !inside('/usr', resolved)) {
+        throw new Error('Bubblewrap refuses an unexpected symlinked runtime mount');
+      }
+      return path;
+    }
+    return resolved;
+  }));
   const filesystem = input.policy.filesystem;
   const readRoots = await Promise.all(filesystem.readRoots.map((path) => existing(path, 'read root', 'directory')));
   const writeRoots = await Promise.all(filesystem.writeRoots.map((path) => existing(path, 'write root', 'directory')));
