@@ -1,0 +1,134 @@
+import { isAbsolute, normalize, posix } from 'node:path';
+import type { AgentExecutionIsolationPolicy } from './execution-isolation-policy.ts';
+
+export interface BubblewrapCommandInput {
+  /** Absolute path to the bubblewrap executable on the host. */
+  bwrapPath: string;
+  /** Absolute executable path and argv; no shell string is accepted. */
+  command: [string, ...string[]];
+  cwd: string;
+  /** Canonical, existing host runtime directories needed by the executable (for example /usr and /lib). */
+  runtimeReadOnlyPaths: string[];
+  policy: AgentExecutionIsolationPolicy;
+}
+
+export interface BubblewrapCommand {
+  command: string;
+  args: string[];
+  /** Deliberately minimal environment; provider credentials and host environment are not inherited. */
+  env: { HOME: string; TMPDIR: string; PATH: string };
+}
+
+function canonicalAbsolute(value: string, label: string): string {
+  if (!value || value.includes('\0') || !isAbsolute(value) || normalize(value) !== value) {
+    throw new Error(`Bubblewrap refuses non-canonical absolute ${label}`);
+  }
+  return value;
+}
+
+function isInside(root: string, target: string): boolean {
+  const rel = posix.relative(root, target);
+  return rel === '' || (rel !== '..' && !rel.startsWith('../') && !isAbsolute(rel));
+}
+
+function uniqueSorted(paths: string[]): string[] {
+  return [...new Set(paths)].sort((a, b) => a.length - b.length || a.localeCompare(b));
+}
+
+function addDestinationDirs(args: string[], target: string): void {
+  const parts = target.split('/').filter(Boolean);
+  let current = '';
+  for (const part of parts) {
+    current += '/' + part;
+    args.push('--dir', current);
+  }
+}
+
+/**
+ * Build a shell-free, fully offline Bubblewrap invocation.
+ *
+ * This deliberately supports less than the full policy model: network proxy
+ * access, file-level masks and deny globs are rejected until their enforcement
+ * adapters exist. Callers must resolve every host path with realpath, verify
+ * ownership/existence, and prepare any required mount sources before invoking
+ * this pure argv builder. It must never be used as an unsandboxed fallback.
+ */
+export function buildBubblewrapCommand(input: BubblewrapCommandInput): BubblewrapCommand {
+  const bwrapPath = canonicalAbsolute(input.bwrapPath, 'executable path');
+  if (!input.command.length || input.command.some((part) => typeof part !== 'string' || part.includes('\0'))) {
+    throw new Error('Bubblewrap requires a non-empty executable argv without NUL bytes');
+  }
+  const executable = canonicalAbsolute(input.command[0], 'child executable');
+  const cwd = canonicalAbsolute(input.cwd, 'working directory');
+  const runtime = uniqueSorted(input.runtimeReadOnlyPaths.map((p) => canonicalAbsolute(p, 'runtime mount')));
+  if (!runtime.length || runtime.some((p) => p === '/' || p === '/home' || p === '/tmp' || p === '/proc' || p === '/dev')) {
+    throw new Error('Bubblewrap requires explicit, narrow runtime mounts; broad or reserved mounts are refused');
+  }
+  if (!runtime.some((root) => isInside(root, executable))) {
+    throw new Error('Bubblewrap child executable is outside the read-only runtime mounts');
+  }
+
+  const { filesystem, network } = input.policy;
+  if (network.providerEgress.mode !== 'deny-until-configured' || network.providerEgress.allowedDomains.length !== 0) {
+    throw new Error('Bubblewrap offline builder refuses unreviewed provider network access');
+  }
+  if (network.jobEgress.mode !== 'deny' || network.jobEgress.allowedDomains.length !== 0) {
+    throw new Error('Bubblewrap offline builder refuses job network allowlists until a restricted egress proxy exists');
+  }
+  if (filesystem.denyWriteGlobs.length) {
+    throw new Error('Bubblewrap cannot enforce denyWriteGlobs yet; refusing the policy');
+  }
+  if (filesystem.denyReadFiles.length || filesystem.denyWriteFiles.length) {
+    throw new Error('Bubblewrap file-level deny rules require a prepared file-mask adapter; refusing the policy');
+  }
+
+  const readRoots = uniqueSorted(filesystem.readRoots.map((p) => canonicalAbsolute(p, 'read root')));
+  const writeRoots = uniqueSorted(filesystem.writeRoots.map((p) => canonicalAbsolute(p, 'write root')));
+  const denyReadDirs = uniqueSorted(filesystem.denyReadDirs.map((p) => canonicalAbsolute(p, 'read-deny directory')));
+  const denyWriteDirs = uniqueSorted(filesystem.denyWriteDirs.map((p) => canonicalAbsolute(p, 'write-deny directory')));
+  if ([...readRoots, ...writeRoots, ...denyReadDirs, ...denyWriteDirs].some((p) => p === '/')) {
+    throw new Error('Bubblewrap refuses a filesystem policy that grants or masks the host root');
+  }
+  if (!readRoots.some((root) => isInside(root, cwd))) {
+    throw new Error('Bubblewrap working directory is outside all authorized read roots');
+  }
+  if (writeRoots.some((root) => !readRoots.some((readRoot) => isInside(readRoot, root)))) {
+    throw new Error('Bubblewrap write roots must be contained by an authorized read root');
+  }
+
+  const args = [
+    '--new-session', '--die-with-parent',
+    '--unshare-user', '--unshare-pid', '--unshare-ipc', '--unshare-uts', '--unshare-net',
+    '--tmpfs', '/',
+  ];
+
+  // Recreate only the directories needed for the explicit runtime and workspace mounts.
+  for (const target of uniqueSorted([
+    ...runtime,
+    ...readRoots,
+    ...writeRoots,
+    ...denyReadDirs,
+    ...denyWriteDirs,
+    '/home/agent',
+    '/tmp',
+  ])) addDestinationDirs(args, target);
+
+  args.push('--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp', '--tmpfs', '/home');
+  args.push('--dir', '/home/agent');
+
+  for (const path of runtime) args.push('--ro-bind', path, path);
+  for (const path of readRoots) args.push('--ro-bind', path, path);
+  for (const path of writeRoots) args.push('--bind', path, path);
+  // A read-deny directory is hidden; a write-deny directory remains readable but is mounted read-only.
+  for (const path of denyWriteDirs) args.push('--ro-bind', path, path);
+  for (const path of denyReadDirs) args.push('--tmpfs', path);
+
+  args.push('--clearenv', '--setenv', 'HOME', '/home/agent', '--setenv', 'TMPDIR', '/tmp', '--setenv', 'PATH', '/usr/bin:/bin');
+  args.push('--chdir', cwd, '--', executable, ...input.command.slice(1));
+
+  return {
+    command: bwrapPath,
+    args,
+    env: { HOME: '/home/agent', TMPDIR: '/tmp', PATH: '/usr/bin:/bin' },
+  };
+}
