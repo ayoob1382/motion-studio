@@ -13,6 +13,7 @@ import { codebaseHasGlobChars, findCodebaseSecrets, hasUnsafePathChars, ruleGlob
 import { assertAgentFolders, CodedError } from '../workspace-store.ts';
 import { currentLocale, t } from '../i18n.ts';
 import { buildAgentFilesystemPolicy, buildAgentPolicy, CACHE_DIR, sandboxPath, type AgentJobKind } from './policy.ts';
+import { buildAgentExecutionIsolationPolicy } from './execution-isolation-policy.ts';
 import { CREATIVE_CORE_COPY_GLOB, CREATIVE_CORE_FILES, creativeCoreFiles, detachProtectedLinks, PROPOSAL_LOG } from './protected-links.ts';
 import { armTripwire, isEmptyCcWrites } from './run-tripwire.ts';
 import { listEntries, listGitEntries, listWorkingFolder, removeNewEmptyEntries, removeNewEmptyGitEntries, removeNewEmptyWorkingEntries } from './sandbox-leftovers.ts';
@@ -628,20 +629,24 @@ export class AgentLauncher {
           return spawn(request);
         })();
       };
-      const spawn = (request: LaunchInput['request']) => this.deps.runner.start({
-        cwd: framesCwd ?? i.projectDir, ...request,
-        addDirs: policy.addDirs, filesystemPolicy: filesystemPolicyFor(serverDeny), allowedTools: policy.allowedTools, disallowedTools: policy.disallowedTools,
-        ...(policy.settings ? { settings: policy.settings } : {}), ...mcp,
-        env: { MCP_TOOL_TIMEOUT: '900000', ...policy.env, ...(runTmp ? { TMPDIR: shortTmp ?? runTmp, CLAUDE_CODE_TMPDIR: runTmp } : {}), ...lease?.env },
-        unsetEnv: [
-          ...AGENT_UNSET_ENV,
-          ...(this.deps.requireSandbox ? Object.keys(process.env).filter((k) => SERVER_ENV_PREFIXES.some((p) => k.startsWith(p))) : []),
-          // Ruling T6-A: nor any server-level variable that would route or sign Claude in elsewhere.
-          ...(this.deps.runner.accountLease === 'none' ? [...CLAUDE_AUTH_ENV] : lease ? [...CLAUDE_AUTH_ENV, ...claudeRoutingEnv()].filter((k) => !(k in lease!.env)) : []),
-        ],
-        ...(capabilities ? { capabilities } : {}),
-        ...(this.deps.userSettingsOnly ? { settingSources: ['user'] } : {}),
-      }, forward);
+      const spawn = (request: LaunchInput['request']) => {
+        const filesystemPolicy = filesystemPolicyFor(serverDeny);
+        const executionIsolation = buildAgentExecutionIsolationPolicy(filesystemPolicy, settings.extraAllowedDomains);
+        return this.deps.runner.start({
+          cwd: framesCwd ?? i.projectDir, ...request,
+          addDirs: policy.addDirs, filesystemPolicy, executionIsolation, allowedTools: policy.allowedTools, disallowedTools: policy.disallowedTools,
+          ...(policy.settings ? { settings: policy.settings } : {}), ...mcp,
+          env: { MCP_TOOL_TIMEOUT: '900000', ...policy.env, ...(runTmp ? { TMPDIR: shortTmp ?? runTmp, CLAUDE_CODE_TMPDIR: runTmp } : {}), ...lease?.env },
+          unsetEnv: [
+            ...AGENT_UNSET_ENV,
+            ...(this.deps.requireSandbox ? Object.keys(process.env).filter((k) => SERVER_ENV_PREFIXES.some((p) => k.startsWith(p))) : []),
+            // Ruling T6-A: nor any server-level variable that would route or sign Claude in elsewhere.
+            ...(this.deps.runner.accountLease === 'none' ? [...CLAUDE_AUTH_ENV] : lease ? [...CLAUDE_AUTH_ENV, ...claudeRoutingEnv()].filter((k) => !(k in lease!.env)) : []),
+          ],
+          ...(capabilities ? { capabilities } : {}),
+          ...(this.deps.userSettingsOnly ? { settingSources: ['user'] } : {}),
+        }, forward);
+      };
       // Cancelled while the run waited (or got ready): no `claude` is spawned for it.
       if (runSignal.aborted) throw cancelledError();
       const first = startProcess(firstRequest);
