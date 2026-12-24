@@ -20,6 +20,33 @@ describe('GeminiAcpRunner', () => {
     expect(runner.liveControl).toBe('none');
   });
 
+  it('fails closed when the launcher supplies an execution isolation policy the runner cannot enforce yet', async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-isolation-required-'));
+    dirs.push(cwd);
+    const filesystemPolicy = {
+      projectRoot: cwd, readRoots: [cwd], writeRoots: [cwd],
+      denyReadFiles: [], denyReadDirs: [], denyWriteFiles: [], denyWriteDirs: [], denyWriteGlobs: [],
+      allowNetwork: true,
+    };
+    const run = new GeminiAcpRunner([process.execPath, FAKE]).start({
+      cwd,
+      prompt: 'hello',
+      filesystemPolicy,
+      executionIsolation: {
+        filesystem: filesystemPolicy,
+        network: {
+          providerEgress: { mode: 'deny-until-configured', allowedDomains: [] },
+          jobEgress: { mode: 'allowlist', allowedDomains: ['registry.npmjs.org'] },
+        },
+      },
+    }, () => {});
+    await expect(run.done).resolves.toMatchObject({
+      status: 'failed',
+      startFailed: true,
+      error: expect.stringContaining('provider-neutral execution isolation policy'),
+    });
+  });
+
   it('initializes ACP, creates a session, streams text and completes a prompt', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'motion-studio-acp-'));
     dirs.push(cwd);
