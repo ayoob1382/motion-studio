@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { resolveBubblewrapCommandInput } from '../packages/core/src/agent/bubblewrap-runtime.ts';
 import { buildBubblewrapCommand } from '../packages/core/src/agent/bubblewrap-command.ts';
+import { pinBubblewrapMountSources } from '../packages/core/src/agent/bubblewrap-fd.ts';
 import type { AgentExecutionIsolationPolicy } from '../packages/core/src/agent/execution-isolation-policy.ts';
 
 const bwrapPath = '/usr/bin/bwrap';
@@ -123,28 +124,17 @@ try {
       command: ['/usr/bin/touch', join(projectRoot, 'created-through-pinned-fd')],
     });
     const pinnedInvocation = buildBubblewrapCommand(pinnedInput);
-    const fdSources = new Map([
-      [projectRoot, '/proc/self/fd/3'],
-      [privateDir, '/proc/self/fd/4'],
-      [studioDir, '/proc/self/fd/5'],
-    ]);
-    const pinnedArgs = [...pinnedInvocation.args];
-    for (let i = 0; i < pinnedArgs.length; i++) {
-      if (['--ro-bind', '--bind'].includes(pinnedArgs[i] ?? '')) {
-        const sourceIndex = i + 1;
-        const source = pinnedArgs[sourceIndex];
-        const replacement = source ? fdSources.get(source) : undefined;
-        if (replacement) pinnedArgs[sourceIndex] = replacement;
-      }
+    const pinnedMounts = await pinBubblewrapMountSources(pinnedInvocation.args);
+    try {
+      const movedRoot = join(root, 'workspace-renamed-after-open');
+      await rename(projectRoot, movedRoot);
+      const pinned = await run(pinnedInvocation.command, pinnedMounts.args, pinnedInvocation.env, 10_000, pinnedMounts.stdio);
+      assert(pinned.code === 0, `Bubblewrap could not mount pinned directory descriptors: ${pinned.stderr}`);
+      await readFile(join(movedRoot, 'created-through-pinned-fd'));
+      console.log('PASS: helper-pinned workspace mounts survive host rename');
+    } finally {
+      await pinnedMounts.close();
     }
-    const movedRoot = join(root, 'workspace-renamed-after-open');
-    await rename(projectRoot, movedRoot);
-    const pinned = await run(pinnedInvocation.command, pinnedArgs, pinnedInvocation.env, 10_000, [
-      pinnedRoot.fd, pinnedPrivate.fd, pinnedStudio.fd,
-    ]);
-    assert(pinned.code === 0, `Bubblewrap could not mount pinned directory descriptors: ${pinned.stderr}`);
-    await readFile(join(movedRoot, 'created-through-pinned-fd'));
-    console.log('PASS: workspace mount uses pinned directory descriptors after host rename');
   } finally {
     await Promise.all([pinnedRoot.close(), pinnedPrivate.close(), pinnedStudio.close()]);
   }
