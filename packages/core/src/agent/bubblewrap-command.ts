@@ -28,7 +28,7 @@ function canonicalAbsolute(value: string, label: string): string {
 
 function isInside(root: string, target: string): boolean {
   const rel = posix.relative(root, target);
-  return rel === '' || (rel !== '..' && !rel.startsWith('../') && !isAbsolute(rel));
+  return rel === '' || (rel !== '..' && !rel.startsWith('../') && !posix.isAbsolute(rel));
 }
 
 function uniqueSorted(paths: string[]): string[] {
