@@ -95,6 +95,27 @@ describe('resolveBubblewrapCommandInput', () => {
     await expect(resolveBubblewrapCommandInput(input)).rejects.toThrow(/protected host system directory/);
   });
 
+  it('canonicalizes exact denied files and rejects symlinked file masks', async () => {
+    const input = await fixture();
+    const secret = join(input.cwd, '.env');
+    const locked = join(input.cwd, 'locked.json');
+    await writeFile(secret, 'secret');
+    await writeFile(locked, '{}');
+    input.policy.filesystem.denyReadFiles.push(secret);
+    input.policy.filesystem.denyWriteFiles.push(locked);
+
+    const resolved = await resolveBubblewrapCommandInput(input);
+    expect(resolved.policy.filesystem.denyReadFiles).toEqual([secret]);
+    expect(resolved.policy.filesystem.denyWriteFiles).toEqual([locked]);
+
+    const outsideFile = join(roots[roots.length - 1]!, 'outside-secret');
+    await writeFile(outsideFile, 'secret');
+    const link = join(input.cwd, 'secret-link');
+    await symlink(outsideFile, link, 'file');
+    input.policy.filesystem.denyReadFiles.push(link);
+    await expect(resolveBubblewrapCommandInput(input)).rejects.toThrow(/regular file, not a link or directory/);
+  });
+
   it('rejects a denied directory symlink that escapes the authorized workspace', async () => {
     const input = await fixture();
     const outside = join(roots[roots.length - 1]!, 'outside');
