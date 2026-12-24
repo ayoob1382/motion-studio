@@ -76,6 +76,9 @@ export function buildBubblewrapCommand(input: BubblewrapCommandInput): Bubblewra
   if (network.providerEgress.mode !== 'deny-until-configured' || network.providerEgress.allowedDomains.length !== 0) {
     throw new Error('Bubblewrap offline builder refuses unreviewed provider network access');
   }
+  if (filesystem.allowNetwork) {
+    throw new Error('Bubblewrap offline builder refuses a job policy that requests network access');
+  }
   if (network.jobEgress.mode !== 'deny' || network.jobEgress.allowedDomains.length !== 0) {
     throw new Error('Bubblewrap offline builder refuses job network allowlists until a restricted egress proxy exists');
   }
