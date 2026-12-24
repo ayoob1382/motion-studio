@@ -116,7 +116,6 @@ export function buildBubblewrapCommand(input: BubblewrapCommandInput): Bubblewra
     '/home/agent',
   ]).filter((dir) => !['/home', '/tmp', '/proc', '/dev'].includes(dir));
   for (const dir of requiredDirs) args.push('--dir', dir);
-  args.push('--dir', '/home/agent');
 
   for (const path of runtime) args.push('--ro-bind', path, path);
   for (const path of readRoots) args.push('--ro-bind', path, path);
