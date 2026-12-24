@@ -27,6 +27,8 @@ export interface AgentTurnRequest {
   addDirs?: string[];
   /** Host-generated provider-neutral filesystem policy. Never derive this from prompt/model output. */
   filesystemPolicy?: AgentFilesystemPolicy;
+  /** Provider-neutral OS isolation contract, generated only by AgentLauncher. */
+  executionIsolation?: import('./execution-isolation-policy.ts').AgentExecutionIsolationPolicy;
   model?: string;
   /**
    * Decision 2066, point 3: the setting sources Claude Code loads (`--setting-sources`, comma-joined). Absent: all of them,
