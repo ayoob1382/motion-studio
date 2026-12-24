@@ -52,10 +52,10 @@ function destinationDirs(targets: string[]): string[] {
  * Build a shell-free, fully offline Bubblewrap invocation.
  *
  * This deliberately supports less than the full policy model: network proxy
- * access, file-level masks and deny globs are rejected until their enforcement
- * adapters exist. Callers must resolve every host path with realpath, verify
- * ownership/existence, and prepare any required mount sources before invoking
- * this pure argv builder. It must never be used as an unsandboxed fallback.
+ * access and deny globs are rejected until their enforcement adapters exist.
+ * Exact file masks are applied as read-only file mounts; callers must resolve
+ * and validate every host path and pin all bind sources before spawning. This
+ * pure argv builder must never be used as an unsandboxed fallback.
  */
 export function buildBubblewrapCommand(input: BubblewrapCommandInput): BubblewrapCommand {
   const bwrapPath = canonicalAbsolute(input.bwrapPath, 'executable path');
