@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
@@ -13,9 +13,9 @@ const projectRoot = join(root, 'workspace');
 const privateDir = join(projectRoot, 'private');
 const studioDir = join(projectRoot, '.studio');
 
-function run(command: string, args: string[], env: Record<string, string>, timeoutMs = 10_000): Promise<{ code: number | null; signal: NodeJS.Signals | null; stderr: string }> {
+function run(command: string, args: string[], env: Record<string, string>, timeoutMs = 10_000, extraFds: number[] = []): Promise<{ code: number | null; signal: NodeJS.Signals | null; stderr: string }> {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { env, stdio: ['ignore', 'ignore', 'pipe'] });
+    const child = spawn(command, args, { env, stdio: ['ignore', 'ignore', 'pipe', ...extraFds] });
     let stderr = '';
     const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
     child.stderr.setEncoding('utf8').on('data', (chunk: string) => { stderr += chunk; });
@@ -96,6 +96,44 @@ try {
   const hostRead = await run(hostInvocation.command, hostInvocation.args, hostInvocation.env);
   assert(hostRead.code !== 0, 'Host /etc/passwd was visible inside the sandbox');
   console.log('PASS: host /etc/passwd is not mounted');
+  // Pin workspace mount sources by open directory descriptors. Rename the host
+  // path after opening it: Bubblewrap must still mount the same inode through
+  // /proc/self/fd rather than resolving a mutable pathname.
+  const pinnedRoot = await open(projectRoot, 'r');
+  const pinnedPrivate = await open(privateDir, 'r');
+  const pinnedStudio = await open(studioDir, 'r');
+  try {
+    const pinnedInput = await resolveBubblewrapCommandInput({
+      ...baseInput,
+      command: ['/usr/bin/touch', join(projectRoot, 'created-through-pinned-fd')],
+    });
+    const pinnedInvocation = buildBubblewrapCommand(pinnedInput);
+    const fdSources = new Map([
+      [projectRoot, '/proc/self/fd/3'],
+      [privateDir, '/proc/self/fd/4'],
+      [studioDir, '/proc/self/fd/5'],
+    ]);
+    const pinnedArgs = [...pinnedInvocation.args];
+    for (let i = 0; i < pinnedArgs.length; i++) {
+      if (['--ro-bind', '--bind'].includes(pinnedArgs[i] ?? '')) {
+        const sourceIndex = i + 1;
+        const source = pinnedArgs[sourceIndex];
+        const replacement = source ? fdSources.get(source) : undefined;
+        if (replacement) pinnedArgs[sourceIndex] = replacement;
+      }
+    }
+    const movedRoot = join(root, 'workspace-renamed-after-open');
+    await rename(projectRoot, movedRoot);
+    const pinned = await run(pinnedInvocation.command, pinnedArgs, pinnedInvocation.env, 10_000, [
+      pinnedRoot.fd, pinnedPrivate.fd, pinnedStudio.fd,
+    ]);
+    assert(pinned.code === 0, `Bubblewrap could not mount pinned directory descriptors: ${pinned.stderr}`);
+    await readFile(join(movedRoot, 'created-through-pinned-fd'));
+    console.log('PASS: workspace mount uses pinned directory descriptors after host rename');
+  } finally {
+    await Promise.all([pinnedRoot.close(), pinnedPrivate.close(), pinnedStudio.close()]);
+  }
+
 
   const networkInput = await resolveBubblewrapCommandInput({
     ...baseInput,
