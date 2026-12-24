@@ -781,6 +781,26 @@ describe('AgentLauncher Phase 13 capabilities (fallback-first, decisions log 610
   const start = async (runner: AgentRunner, over: Parameters<typeof testLauncher>[1], kind: 'creative' | 'console' | 'describe' | 'brand-analysis' | 'localize' = 'creative') =>
     testLauncher(runner, over).start({ kind, jobId: `j-${kind}`, projectSlug: 'acme', projectDir: await newProject(), request: { prompt: 'x' }, onEvent: () => {} });
 
+  it('passes a provider-neutral execution policy with provider egress blocked and job egress scoped by job kind', async () => {
+    for (const [kind, expected] of [
+      ['creative', 'allowlist'],
+      ['console', 'allowlist'],
+      ['describe', 'deny'],
+      ['brand-analysis', 'deny'],
+      ['localize', 'deny'],
+    ] as const) {
+      const { runner, seen } = capture();
+      await (await start(runner, {}, kind)).done;
+      const policy = seen[0]?.executionIsolation;
+      expect(policy, kind).toBeDefined();
+      expect(policy?.network.providerEgress).toEqual({ mode: 'deny-until-configured', allowedDomains: [] });
+      expect(policy?.network.jobEgress.mode, kind).toBe(expected);
+      expect(policy?.filesystem).toEqual(seen[0]?.filesystemPolicy);
+      if (expected === 'deny') expect(policy?.network.jobEgress).toEqual({ mode: 'deny', allowedDomains: [] });
+      else if (policy?.network.jobEgress.mode === 'allowlist') expect(policy.network.jobEgress.allowedDomains).toContain('registry.npmjs.org');
+    }
+  });
+
   it('decision 804: with the settings off, or on an older version, the request carries no capabilities (today\'s request, stdin closed after the prompt)', async () => {
     for (const [settings, version] of [[{ agentLiveInput: false, agentInterrupt: false }, '2.1.301'], [{}, '2.1.300'], [{ agentLiveInput: true, agentInterrupt: true }, '2.1.299']] as const) {
       const { runner, seen } = capture();
