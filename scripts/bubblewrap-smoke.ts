@@ -96,6 +96,21 @@ try {
   const hostRead = await run(hostInvocation.command, hostInvocation.args, hostInvocation.env);
   assert(hostRead.code !== 0, 'Host /etc/passwd was visible inside the sandbox');
   console.log('PASS: host /etc/passwd is not mounted');
+
+
+
+  const networkInput = await resolveBubblewrapCommandInput({
+    ...baseInput,
+    command: [
+      '/usr/bin/python3',
+      '-c',
+      "import socket,sys\ntry:\n socket.create_connection(('1.1.1.1',53),timeout=2)\nexcept OSError:\n sys.exit(0)\nsys.exit(9)",
+    ],
+  });
+  const networkInvocation = buildBubblewrapCommand(networkInput);
+  const network = await run(networkInvocation.command, networkInvocation.args, networkInvocation.env, 8_000);
+  assert(network.code === 0, `Network namespace did not block outbound connectivity (exit=${network.code}): ${network.stderr}`);
+  console.log('PASS: outbound network is unavailable inside the sandbox');
   // Pin workspace mount sources by open directory descriptors. Rename the host
   // path after opening it: Bubblewrap must still mount the same inode through
   // /proc/self/fd rather than resolving a mutable pathname.
@@ -134,19 +149,6 @@ try {
     await Promise.all([pinnedRoot.close(), pinnedPrivate.close(), pinnedStudio.close()]);
   }
 
-
-  const networkInput = await resolveBubblewrapCommandInput({
-    ...baseInput,
-    command: [
-      '/usr/bin/python3',
-      '-c',
-      "import socket,sys\ntry:\n socket.create_connection(('1.1.1.1',53),timeout=2)\nexcept OSError:\n sys.exit(0)\nsys.exit(9)",
-    ],
-  });
-  const networkInvocation = buildBubblewrapCommand(networkInput);
-  const network = await run(networkInvocation.command, networkInvocation.args, networkInvocation.env, 8_000);
-  assert(network.code === 0, `Network namespace did not block outbound connectivity (exit=${network.code}): ${network.stderr}`);
-  console.log('PASS: outbound network is unavailable inside the sandbox');
   console.log('Bubblewrap Linux integration smoke passed.');
 } finally {
   await rm(root, { recursive: true, force: true });
