@@ -24,9 +24,8 @@ export async function resolveBubblewrapCommandInput(input: BubblewrapCommandInpu
     let resolved: string;
     try { resolved = await realpath(path); }
     catch { throw new Error(`Bubblewrap ${label} is missing or cannot be resolved`); }
-    let info;
-    try { info = await stat(resolved); }
-    catch { throw new Error(`Bubblewrap ${label} is unavailable`); }
+    const info = await stat(resolved).catch(() => null);
+    if (!info) throw new Error(`Bubblewrap ${label} is unavailable`);
     if (kind === 'directory' ? !info.isDirectory() : !info.isFile()) {
       throw new Error(`Bubblewrap ${label} must be a regular ${kind}`);
     }
