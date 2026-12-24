@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
@@ -115,10 +115,7 @@ try {
   // Pin workspace mount sources by open directory descriptors. Rename the host
   // path after opening it: Bubblewrap must still mount the same inode through
   // /proc/self/fd rather than resolving a mutable pathname.
-  const pinnedRoot = await open(projectRoot, 'r');
-  const pinnedPrivate = await open(privateDir, 'r');
-  const pinnedStudio = await open(studioDir, 'r');
-  try {
+  {
     const pinnedInput = await resolveBubblewrapCommandInput({
       ...baseInput,
       command: ['/usr/bin/touch', join(projectRoot, 'created-through-pinned-fd')],
@@ -135,8 +132,6 @@ try {
     } finally {
       await pinnedMounts.close();
     }
-  } finally {
-    await Promise.all([pinnedRoot.close(), pinnedPrivate.close(), pinnedStudio.close()]);
   }
 
   console.log('Bubblewrap Linux integration smoke passed.');
