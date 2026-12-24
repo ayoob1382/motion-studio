@@ -76,6 +76,14 @@ describe('resolveBubblewrapCommandInput', () => {
     expect(resolved.policy.filesystem.denyReadDirs).toEqual([join(resolved.cwd, 'private')]);
   });
 
+  it('rejects a project root outside authorized read roots', async () => {
+    const input = await fixture();
+    const outside = join(roots[roots.length - 1]!, 'outside-project');
+    await mkdir(outside);
+    input.policy.filesystem.projectRoot = outside;
+    await expect(resolveBubblewrapCommandInput(input)).rejects.toThrow(/project root is outside all authorized read roots/);
+  });
+
   it('rejects a workspace-root symlink that resolves into a protected host system tree', async () => {
     const input = await fixture();
     const alias = join(roots[roots.length - 1]!, 'system-alias');
