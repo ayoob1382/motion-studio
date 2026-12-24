@@ -42,7 +42,7 @@ describe('buildBubblewrapCommand', () => {
       '--bind', '/work/project', '/work/project',
       '--ro-bind', '/work/project/.studio', '/work/project/.studio',
       '--tmpfs', '/work/project/private',
-      '--chdir', '/work/project', '--', '/usr/bin/node', '/opt/app/worker.mjs', '--label', 'two words',
+      '--chdir', '/work/project', '--', '/usr/bin/node', '/work/project/worker.mjs', '--label', 'two words',
     ]));
     expect(result.args).not.toContain('sh');
     expect(result.env).toEqual({ HOME: '/home/agent', TMPDIR: '/tmp', PATH: '/usr/bin:/bin' });
