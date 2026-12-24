@@ -48,15 +48,27 @@ function validatePath(path: unknown): string {
   if (normalized !== path) throw new Error('ACP filesystem path must be normalized');
   return normalized;
 }
-async function canonicalRoots(paths: string[]): Promise<string[]> {
-  const out: string[] = [];
+type CanonicalRoot = { lexical: string; real: string };
+async function canonicalRoots(paths: string[]): Promise<CanonicalRoot[]> {
+  const out: CanonicalRoot[] = [];
   for (const path of paths) {
     if (!isAbsolute(path)) throw new Error('Invalid filesystem policy root');
-    const real = await realpath(path).catch(() => null);
+    const lexical = resolve(path);
+    const real = await realpath(lexical).catch(() => null);
     if (!real) throw new Error('An authorized filesystem root is unavailable');
-    out.push(real);
+    if (!out.some((root) => root.lexical === lexical && root.real === real)) out.push({ lexical, real });
   }
-  return [...new Set(out)];
+  // Prefer the narrowest explicitly authorized alias when roots overlap.
+  return out.sort((a, b) => b.lexical.length - a.lexical.length);
+}
+function mapAuthorizedPath(path: string, roots: CanonicalRoot[]): { root: string; path: string } | null {
+  for (const candidate of roots) {
+    if (!within(candidate.lexical, path)) continue;
+    const rel = relative(candidate.lexical, path);
+    const mapped = rel ? resolve(candidate.real, rel) : candidate.real;
+    if (within(candidate.real, mapped)) return { root: candidate.real, path: mapped };
+  }
+  return null;
 }
 async function denied(path: string, files: string[], dirs: string[]): Promise<boolean> {
   const [realFiles, realDirs] = await Promise.all([
@@ -78,11 +90,12 @@ export class AcpFilesystemProxy {
     this.checkSession(params.sessionId);
     const requested = validatePath(params.path);
     const roots = await canonicalRoots(this.policy.readRoots);
-    const root = roots.find((candidate) => within(candidate, requested));
-    if (!root || await denied(requested, this.policy.denyReadFiles, this.policy.denyReadDirs)) {
+    const mapped = mapAuthorizedPath(requested, roots);
+    if (!mapped || await denied(mapped.path, this.policy.denyReadFiles, this.policy.denyReadDirs)) {
       throw new Error('ACP filesystem read is outside the authorized policy');
     }
-    const rel = relative(root, requested);
+    const root = mapped.root;
+    const rel = relative(root, mapped.path);
     if (!rel || rel === '..' || rel.startsWith('..' + sep)) throw new Error('ACP filesystem read is outside the authorized root');
     const result = await withConfinedFile(root, rel, true, async (handle, info) => {
       if (info.size > MAX_AGENT_FILE_BYTES) throw new Error('ACP filesystem file exceeds the 1 MiB limit');
@@ -108,17 +121,21 @@ export class AcpFilesystemProxy {
 
   async write(params: { sessionId?: unknown; path?: unknown; content?: unknown }): Promise<Record<string, never>> {
     this.checkSession(params.sessionId);
-    const requested = validatePath(params.path);
+    const requestedInput = validatePath(params.path);
     if (typeof params.content !== 'string') throw new Error('ACP filesystem write content must be text');
     if (Buffer.byteLength(params.content, 'utf8') > MAX_AGENT_FILE_BYTES) throw new Error('ACP filesystem write exceeds the 1 MiB limit');
 
-    // Refuse symlinks in every parent component, even if they happen to point back inside the project.
+    const roots = await canonicalRoots(this.policy.writeRoots);
+    const mapped = mapAuthorizedPath(requestedInput, roots);
+    if (!mapped) throw new Error('ACP filesystem write is outside the authorized policy');
+    // Work on the canonical target after mapping an explicitly authorized project-root alias.
+    // Symlinks below that root are still refused by the parent and target checks.
+    const requested = mapped.path;
     const parent = dirname(requested);
     const realParent = await realpath(parent).catch(() => null);
     if (!realParent || realParent !== parent) throw new Error('ACP filesystem writes cannot use symlinked or missing parent directories');
 
-    const roots = await canonicalRoots(this.policy.writeRoots);
-    const root = roots.find((candidate) => within(candidate, requested));
+    const root = mapped.root;
     const realProjectRoot = await realpath(this.policy.projectRoot).catch(() => null);
     const originalProjectRoot = resolve(this.policy.projectRoot);
     const normalizedGlobs = this.policy.denyWriteGlobs.map((pattern) => {
