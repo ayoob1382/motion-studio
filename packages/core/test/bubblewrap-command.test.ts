@@ -90,6 +90,20 @@ describe('buildBubblewrapCommand', () => {
     expect(() => buildBubblewrapCommand({ ...input(), cwd: '/work/../outside' })).toThrow(/non-canonical/);
   });
 
+  it('does not re-expose a write-denied directory that is outside every read root', () => {
+    const p = policy();
+    p.filesystem.denyWriteDirs.push('/host/private');
+    const result = buildBubblewrapCommand({ ...input(), policy: p });
+    expect(result.args).not.toContain('/host/private');
+  });
+
+  it('refuses runtime mounts that could expose host user data or broad system configuration', () => {
+    for (const runtimeReadOnlyPaths of [['/home/user'], ['/var'], ['/etc'], ['/root']]) {
+      expect(() => buildBubblewrapCommand({ ...input(), runtimeReadOnlyPaths })).toThrow(/narrow runtime mounts/);
+    }
+    expect(() => buildBubblewrapCommand({ ...input(), runtimeReadOnlyPaths: ['/usr', '/etc/ssl/certs'] })).not.toThrow();
+  });
+
   it('requires the child executable to be inside an explicit runtime mount', () => {
     expect(() => buildBubblewrapCommand({ ...input(), command: ['/bin/bash'] })).toThrow(/outside the read-only runtime mounts/);
   });
