@@ -1,4 +1,4 @@
-import { isAbsolute, normalize, posix } from 'node:path';
+import { posix } from 'node:path';
 import type { AgentExecutionIsolationPolicy } from './execution-isolation-policy.ts';
 
 export interface BubblewrapCommandInput {
@@ -20,7 +20,7 @@ export interface BubblewrapCommand {
 }
 
 function canonicalAbsolute(value: string, label: string): string {
-  if (!value || value.includes('\0') || !isAbsolute(value) || normalize(value) !== value || (value.length > 1 && value.endsWith('/'))) {
+  if (!value || value.includes('\0') || !posix.isAbsolute(value) || posix.normalize(value) !== value || (value.length > 1 && value.endsWith('/'))) {
     throw new Error(`Bubblewrap refuses non-canonical absolute ${label}`);
   }
   return value;
