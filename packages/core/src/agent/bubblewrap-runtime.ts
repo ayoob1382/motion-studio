@@ -49,6 +49,14 @@ export async function resolveBubblewrapCommandInput(input: BubblewrapCommandInpu
     const relative = posix.relative(root, target);
     return relative === '' || (relative !== '..' && !relative.startsWith('../') && !posix.isAbsolute(relative));
   };
+  // A selected workspace may be a symlink. After realpath, never let that
+  // symlink turn a project/codebase grant into access to host system trees.
+  const protectedSystemTrees = ['/etc', '/root', '/proc', '/sys', '/dev', '/run', '/var', '/mnt', '/media', '/usr', '/lib', '/bin', '/sbin', '/opt'];
+  const unsafeRoot = (path: string) => path === '/' || path === '/home' || path === '/tmp'
+    || protectedSystemTrees.some((root) => inside(root, path));
+  if ([...readRoots, ...writeRoots].some(unsafeRoot)) {
+    throw new Error('Bubblewrap refuses a workspace root that resolves into a protected host system directory');
+  }
 
   const resolveDeniedDirectory = async (path: string, label: string): Promise<string> => {
     lexical(path, label);
@@ -66,6 +74,9 @@ export async function resolveBubblewrapCommandInput(input: BubblewrapCommandInpu
   const projectRoot = filesystem.projectRoot
     ? await existing(filesystem.projectRoot, 'project root', 'directory')
     : '';
+  if (projectRoot && unsafeRoot(projectRoot)) {
+    throw new Error('Bubblewrap refuses a project root that resolves into a protected host system directory');
+  }
 
   return {
     ...input,
