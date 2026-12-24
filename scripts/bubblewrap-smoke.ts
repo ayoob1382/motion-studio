@@ -7,7 +7,7 @@ import { buildBubblewrapCommand } from '../packages/core/src/agent/bubblewrap-co
 import type { AgentExecutionIsolationPolicy } from '../packages/core/src/agent/execution-isolation-policy.ts';
 
 const bwrapPath = '/usr/bin/bwrap';
-const runtimeReadOnlyPaths = ['/usr'];
+const runtimeReadOnlyPaths = ['/usr', '/lib', '/lib64'];
 const root = await mkdtemp(join(tmpdir(), 'motion-studio-bwrap-smoke-'));
 const projectRoot = join(root, 'workspace');
 const privateDir = join(projectRoot, 'private');
