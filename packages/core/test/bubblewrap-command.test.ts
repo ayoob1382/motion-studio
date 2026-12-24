@@ -25,7 +25,7 @@ const policy = (): AgentExecutionIsolationPolicy => {
 
 const input = () => ({
   bwrapPath: '/usr/bin/bwrap',
-  command: ['/usr/bin/node', '/opt/app/worker.mjs', '--label', 'two words'] as [string, ...string[]],
+  command: ['/usr/bin/node', '/work/project/worker.mjs', '--label', 'two words'] as [string, ...string[]],
   cwd: '/work/project',
   runtimeReadOnlyPaths: ['/usr', '/lib'],
   policy: policy(),
