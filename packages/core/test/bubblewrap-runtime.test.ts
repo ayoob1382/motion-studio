@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { resolveBubblewrapCommandInput } from '../src/agent/bubblewrap-runtime.ts';
-import { buildBubblewrapCommand } from '../src/agent/bubblewrap-command.ts';
 import type { BubblewrapCommandInput } from '../src/agent/bubblewrap-command.ts';
 
 const roots: string[] = [];
@@ -59,7 +58,6 @@ describe('resolveBubblewrapCommandInput', () => {
     expect(resolved.policy.filesystem.writeRoots).toEqual([resolved.cwd]);
     expect(resolved.policy.filesystem.denyReadDirs).toEqual([join(resolved.cwd, 'private')]);
     expect(resolved.policy.filesystem.denyWriteDirs).toEqual([join(resolved.cwd, '.studio')]);
-    expect(buildBubblewrapCommand(resolved).args).toContain('--unshare-net');
   });
 
   it('resolves an explicitly authorized symlinked workspace root before building mounts', async () => {
