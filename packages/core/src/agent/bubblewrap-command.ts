@@ -85,12 +85,11 @@ export function buildBubblewrapCommand(input: BubblewrapCommandInput): Bubblewra
   if (filesystem.denyWriteGlobs.length) {
     throw new Error('Bubblewrap cannot enforce denyWriteGlobs yet; refusing the policy');
   }
-  if (filesystem.denyReadFiles.length || filesystem.denyWriteFiles.length) {
-    throw new Error('Bubblewrap file-level deny rules require a prepared file-mask adapter; refusing the policy');
-  }
 
   const readRoots = uniqueSorted(filesystem.readRoots.map((p) => canonicalAbsolute(p, 'read root')));
   const writeRoots = uniqueSorted(filesystem.writeRoots.map((p) => canonicalAbsolute(p, 'write root')));
+  const denyReadFiles = uniqueSorted(filesystem.denyReadFiles.map((p) => canonicalAbsolute(p, 'read-deny file')));
+  const denyWriteFiles = uniqueSorted(filesystem.denyWriteFiles.map((p) => canonicalAbsolute(p, 'write-deny file')));
   const denyReadDirs = uniqueSorted(filesystem.denyReadDirs.map((p) => canonicalAbsolute(p, 'read-deny directory')));
   const denyWriteDirs = uniqueSorted(filesystem.denyWriteDirs.map((p) => canonicalAbsolute(p, 'write-deny directory')));
   if ([...readRoots, ...writeRoots, ...denyReadDirs, ...denyWriteDirs].some((p) => p === '/')) {
@@ -114,6 +113,8 @@ export function buildBubblewrapCommand(input: BubblewrapCommandInput): Bubblewra
   args.push('--dir', '/proc', '--proc', '/proc', '--dir', '/dev', '--dev', '/dev');
   const requiredDirs = destinationDirs([
     ...runtime, ...readRoots, ...writeRoots,
+    ...denyReadFiles.filter((denied) => readRoots.some((root) => isInside(root, denied))).map((path) => posix.dirname(path)),
+    ...denyWriteFiles.filter((denied) => readRoots.some((root) => isInside(root, denied))).map((path) => posix.dirname(path)),
     ...denyReadDirs.filter((denied) => readRoots.some((root) => isInside(root, denied))),
     ...denyWriteDirs.filter((denied) => readRoots.some((root) => isInside(root, denied))),
     '/home/agent',
@@ -123,6 +124,17 @@ export function buildBubblewrapCommand(input: BubblewrapCommandInput): Bubblewra
   for (const path of runtime) args.push('--ro-bind', path, path);
   for (const path of readRoots) args.push('--ro-bind', path, path);
   for (const path of writeRoots) args.push('--bind', path, path);
+  // Exact write-deny files are rebound read-only after writable roots are mounted.
+  // Exact read-deny files are replaced with the host null device, read-only, so their contents are unavailable.
+  // Directory masks are applied last and therefore dominate any nested file masks.
+  const visibleWriteFiles = denyWriteFiles.filter((path) =>
+    readRoots.some((root) => isInside(root, path)) &&
+    !denyWriteDirs.some((denied) => isInside(denied, path)));
+  const visibleReadFiles = denyReadFiles.filter((path) =>
+    readRoots.some((root) => isInside(root, path)) &&
+    !denyReadDirs.some((denied) => isInside(denied, path)));
+  for (const path of visibleWriteFiles) args.push('--ro-bind', path, path);
+  for (const path of visibleReadFiles) args.push('--ro-bind', '/dev/null', path);
   // A read-deny directory is hidden; a write-deny directory remains readable but is mounted read-only.
   for (const path of denyWriteDirs.filter((denied) => readRoots.some((root) => isInside(root, denied)))) args.push('--ro-bind', path, path);
   for (const path of denyReadDirs.filter((denied) => readRoots.some((root) => isInside(root, denied)))) args.push('--tmpfs', path);
