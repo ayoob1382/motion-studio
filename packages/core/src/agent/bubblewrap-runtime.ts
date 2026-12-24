@@ -71,11 +71,12 @@ export async function resolveBubblewrapCommandInput(input: BubblewrapCommandInpu
 
   const denyReadDirs = await Promise.all(filesystem.denyReadDirs.map((path) => resolveDeniedDirectory(path, 'read-deny directory')));
   const denyWriteDirs = await Promise.all(filesystem.denyWriteDirs.map((path) => resolveDeniedDirectory(path, 'write-deny directory')));
-  const projectRoot = filesystem.projectRoot
-    ? await existing(filesystem.projectRoot, 'project root', 'directory')
-    : '';
-  if (projectRoot && unsafeRoot(projectRoot)) {
+  const projectRoot = await existing(filesystem.projectRoot, 'project root', 'directory');
+  if (unsafeRoot(projectRoot)) {
     throw new Error('Bubblewrap refuses a project root that resolves into a protected host system directory');
+  }
+  if (!readRoots.some((root) => inside(root, projectRoot))) {
+    throw new Error('Bubblewrap project root is outside all authorized read roots');
   }
 
   return {
