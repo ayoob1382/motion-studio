@@ -35,13 +35,17 @@ function uniqueSorted(paths: string[]): string[] {
   return [...new Set(paths)].sort((a, b) => a.length - b.length || a.localeCompare(b));
 }
 
-function addDestinationDirs(args: string[], target: string): void {
-  const parts = target.split('/').filter(Boolean);
-  let current = '';
-  for (const part of parts) {
-    current += '/' + part;
-    args.push('--dir', current);
+function destinationDirs(targets: string[]): string[] {
+  const dirs = new Set<string>();
+  for (const target of targets) {
+    const parts = target.split('/').filter(Boolean);
+    let current = '';
+    for (const part of parts) {
+      current += '/' + part;
+      dirs.add(current);
+    }
   }
+  return [...dirs].sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b));
 }
 
 /**
@@ -103,15 +107,10 @@ export function buildBubblewrapCommand(input: BubblewrapCommandInput): Bubblewra
   ];
 
   // Recreate only the directories needed for the explicit runtime and workspace mounts.
-  for (const target of uniqueSorted([
-    ...runtime,
-    ...readRoots,
-    ...writeRoots,
-    ...denyReadDirs,
-    ...denyWriteDirs,
-    '/home/agent',
-    '/tmp',
-  ])) addDestinationDirs(args, target);
+  for (const dir of destinationDirs([
+    ...runtime, ...readRoots, ...writeRoots, ...denyReadDirs, ...denyWriteDirs,
+    '/home/agent', '/tmp', '/proc', '/dev',
+  ])) args.push('--dir', dir);
 
   args.push('--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp', '--tmpfs', '/home');
   args.push('--dir', '/home/agent');
