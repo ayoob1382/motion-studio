@@ -76,6 +76,17 @@ describe('resolveBubblewrapCommandInput', () => {
     expect(resolved.policy.filesystem.denyReadDirs).toEqual([join(resolved.cwd, 'private')]);
   });
 
+  it('rejects a workspace-root symlink that resolves into a protected host system tree', async () => {
+    const input = await fixture();
+    const alias = join(roots[roots.length - 1]!, 'system-alias');
+    await symlink('/etc', alias, 'dir');
+    input.cwd = alias;
+    input.policy.filesystem.projectRoot = alias;
+    input.policy.filesystem.readRoots = [alias];
+    input.policy.filesystem.writeRoots = [alias];
+    await expect(resolveBubblewrapCommandInput(input)).rejects.toThrow(/protected host system directory/);
+  });
+
   it('rejects a denied directory symlink that escapes the authorized workspace', async () => {
     const input = await fixture();
     const outside = join(roots[roots.length - 1]!, 'outside');
