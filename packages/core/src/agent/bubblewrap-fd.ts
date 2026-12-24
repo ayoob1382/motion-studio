@@ -5,8 +5,8 @@ import { posix } from 'node:path';
 export interface PinnedBubblewrapMountSources {
   /** Bubblewrap argv with each host mount source replaced by an inherited FD path. */
   args: string[];
-  /** Node spawn stdio entries for child descriptors 3..N. */
-  stdio: Array<import('node:child_process').StdioOptions>;
+  /** Numeric parent descriptors for child stdio entries 3..N. */
+  stdio: number[];
   /** Close the parent copies after spawn has inherited them, or on spawn failure. */
   close(): Promise<void>;
 }
@@ -77,7 +77,7 @@ export async function pinBubblewrapMountSources(args: string[]): Promise<PinnedB
   let closed = false;
   return {
     args: rewritten,
-    stdio: pinned.map((fd) => fd as unknown as import('node:child_process').StdioOptions),
+    stdio: pinned.map((fd) => fd.fd),
     async close() {
       if (closed) return;
       closed = true;
