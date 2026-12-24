@@ -13,6 +13,8 @@ const root = await mkdtemp(join(tmpdir(), 'motion-studio-bwrap-smoke-'));
 const projectRoot = join(root, 'workspace');
 const privateDir = join(projectRoot, 'private');
 const studioDir = join(projectRoot, '.studio');
+const secretFile = join(projectRoot, '.env');
+const lockedFile = join(projectRoot, 'locked.json');
 
 function run(command: string, args: string[], env: Record<string, string>, timeoutMs = 10_000, extraFds: number[] = []): Promise<{ code: number | null; signal: NodeJS.Signals | null; stderr: string }> {
   return new Promise((resolve, reject) => {
@@ -37,14 +39,16 @@ try {
   await mkdir(studioDir, { recursive: true });
   await writeFile(join(privateDir, 'secret.txt'), 'must remain hidden');
   await writeFile(join(studioDir, 'managed.txt'), 'must remain read-only');
+  await writeFile(secretFile, 'secret contents must be hidden');
+  await writeFile(lockedFile, 'original contents');
 
   const filesystem = {
     projectRoot,
     readRoots: [projectRoot],
     writeRoots: [projectRoot],
-    denyReadFiles: [],
+    denyReadFiles: [secretFile],
     denyReadDirs: [privateDir],
-    denyWriteFiles: [],
+    denyWriteFiles: [lockedFile],
     denyWriteDirs: [studioDir],
     denyWriteGlobs: [],
     allowNetwork: false,
@@ -88,6 +92,25 @@ try {
   const readonly = await run(readonlyInvocation.command, readonlyInvocation.args, readonlyInvocation.env);
   assert(readonly.code !== 0, 'A write-denied directory accepted a write');
   console.log('PASS: write-denied directory is read-only');
+
+  const exactReadInput = await resolveBubblewrapCommandInput({
+    ...baseInput,
+    command: ['/usr/bin/python3', '-c', "import pathlib,sys; sys.exit(0 if pathlib.Path(sys.argv[1]).read_bytes() == b'' else 9)", secretFile],
+  });
+  const exactReadInvocation = buildBubblewrapCommand(exactReadInput);
+  const exactRead = await run(exactReadInvocation.command, exactReadInvocation.args, exactReadInvocation.env);
+  assert(exactRead.code === 0, 'An exact read-denied file exposed its contents');
+  console.log('PASS: exact read-denied file is masked');
+
+  const exactWriteInput = await resolveBubblewrapCommandInput({
+    ...baseInput,
+    command: ['/usr/bin/python3', '-c', "import pathlib,sys; pathlib.Path(sys.argv[1]).write_text('tampered')", lockedFile],
+  });
+  const exactWriteInvocation = buildBubblewrapCommand(exactWriteInput);
+  const exactWrite = await run(exactWriteInvocation.command, exactWriteInvocation.args, exactWriteInvocation.env);
+  assert(exactWrite.code !== 0, 'An exact write-denied file accepted a write');
+  assert((await readFile(lockedFile, 'utf8')) === 'original contents', 'An exact write-denied file changed on the host');
+  console.log('PASS: exact write-denied file remains read-only');
 
   const hostInput = await resolveBubblewrapCommandInput({
     ...baseInput,
