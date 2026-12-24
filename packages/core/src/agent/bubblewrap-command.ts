@@ -65,7 +65,7 @@ export function buildBubblewrapCommand(input: BubblewrapCommandInput): Bubblewra
   const executable = canonicalAbsolute(input.command[0], 'child executable');
   const cwd = canonicalAbsolute(input.cwd, 'working directory');
   const runtime = uniqueSorted(input.runtimeReadOnlyPaths.map((p) => canonicalAbsolute(p, 'runtime mount')));
-  if (!runtime.length || runtime.some((p) => p === '/' || ['/home', '/root', '/tmp', '/proc', '/sys', '/dev', '/run', '/var', '/mnt', '/media', '/etc'].some((reserved) => isInside(reserved, p)))) {
+  if (!runtime.length || runtime.some((p) => p === '/' || p === '/etc' || ['/home', '/root', '/tmp', '/proc', '/sys', '/dev', '/run', '/var', '/mnt', '/media'].some((reserved) => isInside(reserved, p)))) {
     throw new Error('Bubblewrap requires explicit, narrow runtime mounts; broad or reserved mounts are refused');
   }
   if (!runtime.some((root) => isInside(root, executable))) {
