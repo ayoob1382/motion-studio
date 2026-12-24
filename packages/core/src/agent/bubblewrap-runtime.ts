@@ -47,7 +47,7 @@ export async function resolveBubblewrapCommandInput(input: BubblewrapCommandInpu
     // expected paths inside the namespace, but only when they resolve into /usr.
     if (resolved !== path) {
       const systemAlias = ['/lib', '/lib64', '/bin', '/sbin'].includes(path);
-      if (!systemAlias || !inside('/usr', resolved)) {
+      if (!systemAlias || !(resolved === '/usr' || resolved.startsWith('/usr/'))) {
         throw new Error('Bubblewrap refuses an unexpected symlinked runtime mount');
       }
       return path;
