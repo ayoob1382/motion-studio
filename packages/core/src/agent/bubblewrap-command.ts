@@ -127,12 +127,12 @@ export function buildBubblewrapCommand(input: BubblewrapCommandInput): Bubblewra
   for (const path of denyWriteDirs.filter((denied) => readRoots.some((root) => isInside(root, denied)))) args.push('--ro-bind', path, path);
   for (const path of denyReadDirs.filter((denied) => readRoots.some((root) => isInside(root, denied)))) args.push('--tmpfs', path);
 
-  args.push('--clearenv', '--setenv', 'HOME', '/home/agent', '--setenv', 'TMPDIR', '/tmp', '--setenv', 'PATH', '/usr/bin:/bin');
+  args.push('--clearenv', '--setenv', 'HOME', '/home/agent', '--setenv', 'TMPDIR', '/tmp', '--setenv', 'PATH', '/usr/bin');
   args.push('--chdir', cwd, '--', executable, ...input.command.slice(1));
 
   return {
     command: bwrapPath,
     args,
-    env: { HOME: '/home/agent', TMPDIR: '/tmp', PATH: '/usr/bin:/bin' },
+    env: { HOME: '/home/agent', TMPDIR: '/tmp', PATH: '/usr/bin' },
   };
 }
