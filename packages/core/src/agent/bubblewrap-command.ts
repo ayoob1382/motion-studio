@@ -20,7 +20,7 @@ export interface BubblewrapCommand {
 }
 
 function canonicalAbsolute(value: string, label: string): string {
-  if (!value || value.includes('\0') || !isAbsolute(value) || normalize(value) !== value) {
+  if (!value || value.includes('\0') || !isAbsolute(value) || normalize(value) !== value || (value.length > 1 && value.endsWith('/'))) {
     throw new Error(`Bubblewrap refuses non-canonical absolute ${label}`);
   }
   return value;
@@ -65,7 +65,7 @@ export function buildBubblewrapCommand(input: BubblewrapCommandInput): Bubblewra
   const executable = canonicalAbsolute(input.command[0], 'child executable');
   const cwd = canonicalAbsolute(input.cwd, 'working directory');
   const runtime = uniqueSorted(input.runtimeReadOnlyPaths.map((p) => canonicalAbsolute(p, 'runtime mount')));
-  if (!runtime.length || runtime.some((p) => p === '/' || p === '/home' || p === '/tmp' || p === '/proc' || p === '/dev')) {
+  if (!runtime.length || runtime.some((p) => p === '/' || ['/home', '/root', '/tmp', '/proc', '/sys', '/dev', '/run', '/var', '/mnt', '/media', '/etc'].some((reserved) => isInside(reserved, p)))) {
     throw new Error('Bubblewrap requires explicit, narrow runtime mounts; broad or reserved mounts are refused');
   }
   if (!runtime.some((root) => isInside(root, executable))) {
@@ -119,7 +119,7 @@ export function buildBubblewrapCommand(input: BubblewrapCommandInput): Bubblewra
   for (const path of readRoots) args.push('--ro-bind', path, path);
   for (const path of writeRoots) args.push('--bind', path, path);
   // A read-deny directory is hidden; a write-deny directory remains readable but is mounted read-only.
-  for (const path of denyWriteDirs) args.push('--ro-bind', path, path);
+  for (const path of denyWriteDirs.filter((denied) => readRoots.some((root) => isInside(root, denied)))) args.push('--ro-bind', path, path);
   for (const path of denyReadDirs) args.push('--tmpfs', path);
 
   args.push('--clearenv', '--setenv', 'HOME', '/home/agent', '--setenv', 'TMPDIR', '/tmp', '--setenv', 'PATH', '/usr/bin:/bin');
