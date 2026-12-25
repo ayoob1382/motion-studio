@@ -43,6 +43,27 @@ In addition, the proxy design must account for the actual pinned Gemini CLI's au
 
 The existing ACP filesystem proxy remains the authority for project file operations. Bubblewrap's read-only project mount is defense in depth, not a replacement for the proxy's path validation, deny rules, symlink/hardlink protections, and atomic writes.
 
+## Linux glob-deny enforcement decision
+
+The current Bubblewrap command builder intentionally rejects every non-empty `denyWriteGlobs` policy. This is a required fail-closed guard, not a temporary test limitation that may be removed by mounting the files that happen to exist at launch time.
+
+Bubblewrap bind mounts operate on concrete paths. A read-only bind for each current match does not protect a matching file created later in the run. Binding an entire matching parent directory read-only is also not equivalent: creative folders contain legitimate writable work/output paths, and proposal folders may contain other project data. Making those parents read-only would silently break valid jobs; leaving them writable would leave the protected log writable. Inotify-style post-write detection is not preventive enforcement and cannot replace the sandbox boundary.
+
+The current launcher emits patterns for:
+- core-owned creative metadata and conversation logs, including future `conversation.premerge-*.jsonl` copies;
+- proposal `log.jsonl` files;
+- nested agent configuration names anywhere below the project root.
+
+These patterns must remain intact in the provider-neutral policy. Do not drop them, broaden write access, or claim that Bubblewrap enforces them.
+
+A Linux implementation may proceed only after one of these approaches is implemented and adversarially tested:
+
+1. **A mediated filesystem mount** (for example, a narrowly scoped FUSE filesystem) that evaluates every create/open/rename/link operation against the exact deny patterns and symlink policy. The daemon is a security-sensitive host component and needs its own threat model, lifecycle, permission boundary, and tests.
+2. **An explicit writable-path redesign** in which the agent receives no broad project write mount and every legitimate writable directory is enumerated and mounted separately. This is viable only after auditing all job kinds and every tool's write destinations, including newly created work/output folders.
+3. **A separately enforced host policy mechanism** whose pattern semantics and required privileges are supported on every target deployment. It must be tested on the actual service environment, not inferred from a privileged CI runner.
+
+The first acceptance test for any approach must start with an absent protected filename, attempt to create it from inside the sandbox, then attempt rename/replace and hard-link aliases. It must also prove ordinary permitted writes still work. Tests must include nested configuration names and newly created creative/proposal folders. Until these pass, the Bubblewrap runner must reject policies with glob denies and Gemini must remain unavailable for those jobs.
+
 ## Implementation sequence
 
 1. **Contract and policy tests**
