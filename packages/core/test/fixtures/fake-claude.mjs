@@ -112,6 +112,15 @@ rl.once('line', async (line) => {
       if (f.maxDurationSec) duration = Math.min(duration, f.maxDurationSec);
       const half = Math.round(duration * 5) / 10;
       const clips = [{ id: 'bg', name: `${tag}`, type: 'shape', start: 0, duration, props: { x: 0, y: 0, width: f.width, height: f.height, fill: '#2060c0' } }];
+      // Opt-in visual fixture for the agent→renderer integration test: moving, contrasting foreground shapes.
+      // Keep the default fixture unchanged for tests that exercise composition contracts rather than visual output.
+      if (process.env.FAKE_CLAUDE_RICH_COMPOSITION && !still) {
+        clips.splice(0, clips.length,
+          { id: 'bg', name: 'Dark background', type: 'shape', start: 0, duration, props: { x: 0, y: 0, width: f.width, height: f.height, fill: '#101827' } },
+          { id: 'orbit', name: 'Moving cyan circle', type: 'shape', start: 0, duration, props: { x: 24, y: Math.round(f.height * 0.38), width: 44, height: 44, radius: 22, fill: '#36c5f0' }, animations: [{ preset: 'popIn', duration: 0.6 }, { prop: 'x', from: 24, to: Math.round(f.width * 0.55), duration }] },
+          { id: 'accent', name: 'Orange accent', type: 'shape', start: half, duration: Math.max(0.1, duration - half), props: { x: Math.round(f.width * 0.72), y: Math.round(f.height * 0.4), width: 38, height: 38, radius: 8, fill: '#ff9f43' }, animations: [{ preset: 'slideLeft', duration: 0.8 }, { preset: 'popIn', duration: 0.5 }] },
+        );
+      }
       if (mode === 'layer') {
         mkdirSync(join(dir, 'layers'), { recursive: true });
         writeFileSync(join(dir, 'layers', 'fx.html'), '<!doctype html><html><body><script>\nfetch("https://example.com/data.json");\n</script></body></html>');
