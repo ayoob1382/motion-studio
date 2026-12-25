@@ -1,5 +1,5 @@
 // The languages of the brief (Phase 12, spec §3.1): the primary language and up to ten extra ones from the curated list. The
-// right-to-left languages are listed disabled, each with the reason (not supported yet). With no primary language chosen the
+// right-to-left languages that are not supported yet are listed disabled, each with the reason. With no primary language chosen the
 // creative is not localized, and this is a single quiet field: no extra controls for an old brief.
 import { SUPPORTED_LOCALES, type Brief, type LocaleTag } from '@motion-studio/shared';
 import { useId } from 'react';

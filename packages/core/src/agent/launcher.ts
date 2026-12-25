@@ -12,7 +12,8 @@ import type { AgentBridge, BridgeContext } from '../bridge/bridge.ts';
 import { codebaseHasGlobChars, findCodebaseSecrets, hasUnsafePathChars, ruleGlob } from '../codebases.ts';
 import { assertAgentFolders, CodedError } from '../workspace-store.ts';
 import { currentLocale, t } from '../i18n.ts';
-import { buildAgentPolicy, CACHE_DIR, sandboxPath, type AgentJobKind } from './policy.ts';
+import { buildAgentFilesystemPolicy, buildAgentPolicy, CACHE_DIR, sandboxPath, type AgentJobKind } from './policy.ts';
+import { buildAgentExecutionIsolationPolicy } from './execution-isolation-policy.ts';
 import { CREATIVE_CORE_COPY_GLOB, CREATIVE_CORE_FILES, creativeCoreFiles, detachProtectedLinks, PROPOSAL_LOG } from './protected-links.ts';
 import { armTripwire, isEmptyCcWrites } from './run-tripwire.ts';
 import { listEntries, listGitEntries, listWorkingFolder, removeNewEmptyEntries, removeNewEmptyGitEntries, removeNewEmptyWorkingEntries } from './sandbox-leftovers.ts';
@@ -290,7 +291,7 @@ export class AgentLauncher {
    */
   async liveCapabilities(kind: AgentJobKind, read?: WorkspaceSettings): Promise<{ liveInput: boolean; interrupt: boolean }> {
     const settings = read ?? await this.deps.settings();
-    if (!LIVE_JOB_KINDS.has(kind) || !(settings.agentLiveInput || settings.agentInterrupt)) return { liveInput: false, interrupt: false };
+    if (this.deps.runner.liveControl === 'none' || !LIVE_JOB_KINDS.has(kind) || !(settings.agentLiveInput || settings.agentInterrupt)) return { liveInput: false, interrupt: false };
     const c = capabilitiesFor(await this.deps.claudeVersion?.().catch(() => null) ?? null, { liveInput: settings.agentLiveInput, interrupt: settings.agentInterrupt });
     return { liveInput: c.liveInput, interrupt: c.interrupt };
   }
@@ -298,6 +299,8 @@ export class AgentLauncher {
   async start(i: LaunchInput): Promise<AgentRun> {
     // Read first, inside the job's actor scope (the queue runs each job in it).
     const actor = this.deps.currentActor?.() ?? null;
+    // Claude account rotation is a provider-specific concern, not a prerequisite for every AgentRunner.
+    const runHooks = this.deps.runner.accountLease === 'none' ? undefined : this.deps.runHooks;
     // Decision 790, last line: every caller refuses a project or workspace folder whose path (or real path) has glob
     // characters before it gets here; with one, the protected-file rules below would not match (decision 780).
     await assertAgentFolders(i.projectDir, dirname(i.projectDir));
@@ -417,6 +420,17 @@ export class AgentLauncher {
       autoApproveSandboxed: autoApproveAtStart,
     });
     let policy = policyFor(serverDeny);
+    const filesystemPolicyFor = (deny: typeof serverDeny) => buildAgentFilesystemPolicy({
+      kind: i.kind, sandbox, projectDir: i.projectDir, ...(realDir !== i.projectDir ? { projectRealDir: realDir } : {}), home, configDir,
+      codebases, protectedFiles, protectedDirs, protectedGlobs: logGlobs, sandboxGlobs,
+      ...(secretsScan ? { codebaseSecrets: { files: secretsScan.files, dirs: secretsScan.dirs } } : {}),
+      brandWebsite: i.brandWebsite === true,
+      ...(i.kind === 'video-analysis' ? { readDirs: i.readDirs ?? [] } : {}),
+      ...(deny ? { serverDeny: deny } : {}),
+      extraDomains: settings.extraAllowedDomains, projectAllowRules: rules,
+      mcpTools: mcpOn ? studioTools.map((t) => `mcp__${MCP_SERVER}__${t}`) : [],
+      autoApproveSandboxed: autoApproveAtStart,
+    });
     const deniedRoots = (): string[] => (serverDeny ? [...serverDeny.dirs, ...serverDeny.files, ...(serverDeny.toolDirs ?? [])] : []);
 
     let token: string | null = null;
@@ -460,8 +474,8 @@ export class AgentLauncher {
     };
     try {
       // Before anything is held for the run (settings, bridge token): the lease may wait for an account's reset.
-      if (this.deps.runHooks) {
-        lease = await this.deps.runHooks.begin({
+      if (runHooks) {
+        lease = await runHooks.begin({
           jobId: i.jobId, kind: i.kind, projectSlug: i.projectSlug, projectDir: i.projectDir, creativeSlug: i.creativeSlug ?? null,
           ...(i.request.resumeSessionId ? { resumeSessionId: i.request.resumeSessionId } : {}),
           actor, signal: runSignal,
@@ -486,7 +500,7 @@ export class AgentLauncher {
           // Final review A-I2: on the server, this run's denied server data. The Read auto-approval keeps Claude Code's real
           // temp root (the routes' default, decision 2127).
           ...(runTmp ? { deniedRoots } : {}),
-          emit: this.deps.runHooks ? observed : i.onEvent, signal: abort.signal, ...(live ? { toolSignal: () => toolSignal } : {}), ...(i.validateComposition ? { validateComposition: i.validateComposition } : {}), ...(i.previewFrames ? { previewFrames: i.previewFrames } : {}),
+          emit: runHooks ? observed : i.onEvent, signal: abort.signal, ...(live ? { toolSignal: () => toolSignal } : {}), ...(i.validateComposition ? { validateComposition: i.validateComposition } : {}), ...(i.previewFrames ? { previewFrames: i.previewFrames } : {}),
           ...(i.submitLocalization ? { submitLocalization: i.submitLocalization } : {}),
           ...(i.kind === 'variant-directions' && i.submitVariantDirections ? { submitVariantDirections: i.submitVariantDirections } : {}),
           ...(i.locale ? { locale: i.locale } : {}), ...(i.addNotes ? { addNotes: i.addNotes } : {}),
@@ -615,20 +629,24 @@ export class AgentLauncher {
           return spawn(request);
         })();
       };
-      const spawn = (request: LaunchInput['request']) => this.deps.runner.start({
-        cwd: framesCwd ?? i.projectDir, ...request,
-        addDirs: policy.addDirs, allowedTools: policy.allowedTools, disallowedTools: policy.disallowedTools,
-        ...(policy.settings ? { settings: policy.settings } : {}), ...mcp,
-        env: { MCP_TOOL_TIMEOUT: '900000', ...policy.env, ...(runTmp ? { TMPDIR: shortTmp ?? runTmp, CLAUDE_CODE_TMPDIR: runTmp } : {}), ...lease?.env },
-        unsetEnv: [
-          ...AGENT_UNSET_ENV,
-          ...(this.deps.requireSandbox ? Object.keys(process.env).filter((k) => SERVER_ENV_PREFIXES.some((p) => k.startsWith(p))) : []),
-          // Ruling T6-A: nor any server-level variable that would route or sign Claude in elsewhere.
-          ...(lease ? [...CLAUDE_AUTH_ENV, ...claudeRoutingEnv()].filter((k) => !(k in lease!.env)) : []),
-        ],
-        ...(capabilities ? { capabilities } : {}),
-        ...(this.deps.userSettingsOnly ? { settingSources: ['user'] } : {}),
-      }, forward);
+      const spawn = (request: LaunchInput['request']) => {
+        const filesystemPolicy = filesystemPolicyFor(serverDeny);
+        const executionIsolation = buildAgentExecutionIsolationPolicy(filesystemPolicy, settings.extraAllowedDomains);
+        return this.deps.runner.start({
+          cwd: framesCwd ?? i.projectDir, ...request,
+          addDirs: policy.addDirs, filesystemPolicy, executionIsolation, allowedTools: policy.allowedTools, disallowedTools: policy.disallowedTools,
+          ...(policy.settings ? { settings: policy.settings } : {}), ...mcp,
+          env: { MCP_TOOL_TIMEOUT: '900000', ...policy.env, ...(runTmp ? { TMPDIR: shortTmp ?? runTmp, CLAUDE_CODE_TMPDIR: runTmp } : {}), ...lease?.env },
+          unsetEnv: [
+            ...AGENT_UNSET_ENV,
+            ...(this.deps.requireSandbox ? Object.keys(process.env).filter((k) => SERVER_ENV_PREFIXES.some((p) => k.startsWith(p))) : []),
+            // Ruling T6-A: nor any server-level variable that would route or sign Claude in elsewhere.
+            ...(this.deps.runner.accountLease === 'none' ? [...CLAUDE_AUTH_ENV] : lease ? [...CLAUDE_AUTH_ENV, ...claudeRoutingEnv()].filter((k) => !(k in lease!.env)) : []),
+          ],
+          ...(capabilities ? { capabilities } : {}),
+          ...(this.deps.userSettingsOnly ? { settingSources: ['user'] } : {}),
+        }, forward);
+      };
       // Cancelled while the run waited (or got ready): no `claude` is spawned for it.
       if (runSignal.aborted) throw cancelledError();
       const first = startProcess(firstRequest);

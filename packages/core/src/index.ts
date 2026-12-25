@@ -8,6 +8,8 @@ export * from './workspace-store.ts';
 export * from './doctor.ts';
 export * from './formats/format-catalog.ts';
 export * from './agent/runner.ts';
+export * from './agent/acp-connection.ts';
+export * from './agent/gemini-acp-runner.ts';
 export * from './agent/claude-stream-parser.ts';
 export * from './agent/claude-code-runner.ts';
 export * from './jobs/job-queue.ts';

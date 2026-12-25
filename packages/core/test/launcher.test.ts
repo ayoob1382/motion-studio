@@ -10,6 +10,7 @@ import { AgentLauncher, ensureRunDir, sweepRunDir } from '../src/agent/launcher.
 import { ProjectQuarantinedError } from '../src/project-integrity.ts';
 import { Git } from '../src/git.ts';
 import type { AgentRunner } from '../src/agent/runner.ts';
+import type { AgentRunHooks } from '../src/agent/run-hooks.ts';
 import { ApprovalBroker } from '../src/approvals/broker.ts';
 import { PermissionsStore } from '../src/approvals/permissions-store.ts';
 import { AgentBridge } from '../src/bridge/bridge.ts';
@@ -106,6 +107,33 @@ describe('AgentLauncher sandbox decision', () => {
 });
 
 describe('AgentLauncher', () => {
+  it('does not acquire Claude leases or expose Claude credentials to a provider-neutral runner', { timeout: 90_000 }, async () => {
+    const dir = await newProject();
+    const argsFile = join(dir, 'args.json');
+    process.env.FAKE_CLAUDE_ARGS_FILE = argsFile;
+    vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', 'claude-oauth-secret');
+    vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-secret');
+    const hooks: AgentRunHooks = {
+      begin: vi.fn(async () => { throw new Error('Claude lease must not be acquired'); }),
+      agentRunning: () => false,
+    };
+    const runner: AgentRunner = {
+      accountLease: 'none',
+      liveControl: 'none',
+      start: (req, onEvent) => new ClaudeCodeRunner([process.execPath, FAKE]).start(req, onEvent),
+    };
+    const launcher = testLauncher(runner, { runHooks: hooks, settings: { agentLiveInput: true, agentInterrupt: true } });
+    expect(await launcher.liveCapabilities('creative')).toEqual({ liveInput: false, interrupt: false });
+    const run = await launcher.start({
+      kind: 'creative', jobId: 'provider-neutral', projectSlug: 'acme', projectDir: dir,
+      codebases: [], request: { prompt: 'hello' }, onEvent: () => {},
+    });
+    await expect(run.done).resolves.toMatchObject({ status: 'succeeded' });
+    expect(hooks.begin).not.toHaveBeenCalled();
+    const recorded = JSON.parse(await readFile(argsFile, 'utf8')) as { envKeys: string[] };
+    expect(recorded.envKeys).not.toContain('CLAUDE_CODE_OAUTH_TOKEN');
+    expect(recorded.envKeys).not.toContain('ANTHROPIC_API_KEY');
+  });
   it('without sandbox and MCP keeps the phase 3 behaviour plus project rules (never provider rules)', { timeout: 90_000 }, async () => {
     const { args } = await launch({});
     expect(args).toContain('--permission-prompts');
@@ -753,6 +781,26 @@ describe('AgentLauncher Phase 13 capabilities (fallback-first, decisions log 610
   const start = async (runner: AgentRunner, over: Parameters<typeof testLauncher>[1], kind: 'creative' | 'console' | 'describe' | 'brand-analysis' | 'localize' = 'creative') =>
     testLauncher(runner, over).start({ kind, jobId: `j-${kind}`, projectSlug: 'acme', projectDir: await newProject(), request: { prompt: 'x' }, onEvent: () => {} });
 
+  it('passes a provider-neutral execution policy with provider egress blocked and job egress scoped by job kind', async () => {
+    for (const [kind, expected] of [
+      ['creative', 'allowlist'],
+      ['console', 'allowlist'],
+      ['describe', 'deny'],
+      ['brand-analysis', 'deny'],
+      ['localize', 'deny'],
+    ] as const) {
+      const { runner, seen } = capture();
+      await (await start(runner, {}, kind)).done;
+      const policy = seen[0]?.executionIsolation;
+      expect(policy, kind).toBeDefined();
+      expect(policy?.network.providerEgress).toEqual({ mode: 'deny-until-configured', allowedDomains: [] });
+      expect(policy?.network.jobEgress.mode, kind).toBe(expected);
+      expect(policy?.filesystem).toEqual(seen[0]?.filesystemPolicy);
+      if (expected === 'deny') expect(policy?.network.jobEgress).toEqual({ mode: 'deny', allowedDomains: [] });
+      else if (policy?.network.jobEgress.mode === 'allowlist') expect(policy.network.jobEgress.allowedDomains).toContain('registry.npmjs.org');
+    }
+  });
+
   it('decision 804: with the settings off, or on an older version, the request carries no capabilities (today\'s request, stdin closed after the prompt)', async () => {
     for (const [settings, version] of [[{ agentLiveInput: false, agentInterrupt: false }, '2.1.301'], [{}, '2.1.300'], [{ agentLiveInput: true, agentInterrupt: true }, '2.1.299']] as const) {
       const { runner, seen } = capture();
@@ -818,6 +866,7 @@ describe('a brief session launch (decision 1421)', () => {
     const r = runner.runs[0]!;
     expect(r.req.disallowedTools).toEqual(expect.arrayContaining([`Read(/${escapeGlob(join(codebase, '.env'))})`, 'Bash', 'Grep', 'Edit']));
     expect(r.req.addDirs).toEqual([codebase]);
+    expect(r.req.filesystemPolicy).toMatchObject({ projectRoot: await realpath(projectDir), readRoots: expect.arrayContaining([projectDir, codebase]), writeRoots: [] });
     const cfg = JSON.parse(readFileSync(r.req.mcpConfigPath!, 'utf8'));
     expect(cfg.mcpServers.studio.env.MOTION_STUDIO_TOOLS).toBe('report_progress,read_brand_kit,list_formats,source_format,fill_brief');
     const ctx = bridge.resolve(readFileSync(cfg.mcpServers.studio.env.MOTION_STUDIO_BRIDGE_TOKEN_FILE, 'utf8'));
@@ -858,6 +907,7 @@ describe('a video analysis launch (decision 1493)', () => {
     // Decision 1541: the frames' folder is its working folder, never the project.
     expect(r.req.cwd).toBe(frames);
     expect(r.req.addDirs).toEqual([frames]);
+    expect(r.req.filesystemPolicy).toMatchObject({ readRoots: [frames], writeRoots: [], allowNetwork: false });
     expect(r.req.allowedTools).toEqual([`Read(/${escapeGlob(frames)}/**)`, 'mcp__studio__report_progress', 'mcp__studio__write_video_analysis']);
     const cfg = JSON.parse(readFileSync(r.req.mcpConfigPath!, 'utf8'));
     expect(cfg.mcpServers.studio.env.MOTION_STUDIO_TOOLS).toBe('report_progress,write_video_analysis');
@@ -1036,3 +1086,37 @@ describe('nested agent configuration (decision 2066, point 3)', () => {
   });
 });
 const NESTED = ['CLAUDE.md', 'CLAUDE.local.md', '.claude', '.mcp.json'];
+
+describe('AgentLauncher provider-neutral execution isolation policy', () => {
+  it('passes separate provider and job egress decisions generated from the trusted job kind', async () => {
+    const seen: import('../src/agent/runner.ts').AgentTurnRequest[] = [];
+    const runner: AgentRunner = {
+      start: (req) => {
+        seen.push(req);
+        return { done: Promise.resolve({ status: 'succeeded' as const }), cancel: () => {} };
+      },
+    };
+    const dir = await newProject();
+    const launcher = testLauncher(runner, { settings: { extraAllowedDomains: ['assets.example.test'] } });
+
+    await (await launcher.start({
+      kind: 'creative', jobId: 'isolation-creative', projectSlug: 'acme', projectDir: dir,
+      codebases: [], request: { prompt: 'x' }, onEvent: () => {},
+    })).done;
+    await (await launcher.start({
+      kind: 'brand-analysis', jobId: 'isolation-readonly', projectSlug: 'acme', projectDir: dir,
+      codebases: [], request: { prompt: 'x' }, onEvent: () => {},
+    })).done;
+
+    expect(seen).toHaveLength(2);
+    expect(seen[0]?.executionIsolation?.network.providerEgress).toEqual({
+      mode: 'deny-until-configured', allowedDomains: [],
+    });
+    expect(seen[0]?.executionIsolation?.network.jobEgress).toMatchObject({
+      mode: 'allowlist', allowedDomains: expect.arrayContaining(['registry.npmjs.org', 'assets.example.test']),
+    });
+    expect(seen[1]?.executionIsolation?.network.jobEgress).toEqual({ mode: 'deny', allowedDomains: [] });
+    expect(seen[0]?.executionIsolation?.filesystem).toBe(seen[0]?.filesystemPolicy);
+    expect(seen[1]?.executionIsolation?.filesystem).toBe(seen[1]?.filesystemPolicy);
+  });
+});
