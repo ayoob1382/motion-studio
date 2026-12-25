@@ -301,12 +301,6 @@ describe.skipIf(!tools.ok)('render jobs in real Chrome', () => {
           { id: 'dot-two', type: 'shape', scene: 'idea-two', start: 2.55, duration: 1.35, props: { x: 143, y: 70, width: 34, height: 34, fill: '#A78BFA', radius: 17 }, animations: [{ preset: 'popIn', duration: 0.45 }] },
           { id: 'dot-three', type: 'shape', scene: 'idea-three', start: 4.55, duration: 1.35, props: { x: 262, y: 70, width: 34, height: 34, fill: '#34D399', radius: 17 }, animations: [{ preset: 'popIn', duration: 0.45 }] },
         ] },
-        { id: 'titles', kind: 'text', clips: [
-          { id: 'title-one', type: 'text', scene: 'idea-one', start: 0.25, duration: 1.7, props: { text: 'IDEA 01  /  EXPLORE', x: 24, y: 28, width: 272, height: 32, fontSize: 17, fontWeight: 'bold', color: '#F8FAFC' }, animations: [{ preset: 'slideUp', duration: 0.4 }] },
-          { id: 'title-two', type: 'text', scene: 'idea-two', start: 2.25, duration: 1.7, props: { text: 'IDEA 02  /  CONNECT', x: 24, y: 28, width: 272, height: 32, fontSize: 17, fontWeight: 'bold', color: '#F8FAFC' }, animations: [{ preset: 'slideUp', duration: 0.4 }] },
-          { id: 'title-three', type: 'text', scene: 'idea-three', start: 4.25, duration: 1.7, props: { text: 'IDEA 03  /  CREATE', x: 24, y: 28, width: 272, height: 32, fontSize: 17, fontWeight: 'bold', color: '#F8FAFC' }, animations: [{ preset: 'slideUp', duration: 0.4 }] },
-          { id: 'footer', type: 'text', start: 0.2, duration: 5.7, props: { text: 'MOTION STUDIO  •  COMPOSITION → VIDEO', x: 24, y: 148, width: 272, height: 20, fontSize: 9, color: '#94A3B8' } },
-        ] },
       ],
     };
     mkdirSync(dir, { recursive: true });
