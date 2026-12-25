@@ -4,6 +4,7 @@
  * renders that exact composition to an MP4. The agent is deliberately fake; this proves the pipeline wiring,
  * not model quality or a live Claude account.
  */
+import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -81,6 +82,7 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
 
   it('renders the composition written by the agent with real Chrome and ffmpeg', async () => {
     process.env.FAKE_CLAUDE_SCENARIO = 'composition';
+    process.env.FAKE_CLAUDE_RICH_COMPOSITION = '1';
     const created = await app.inject({
       method: 'POST',
       url: '/api/projects/acme/creatives',
@@ -117,6 +119,13 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
     const output = join(vdir, 'test-wide.mp4');
     expect(existsSync(output)).toBe(true);
     expect(await countVideoFrames(tools.ffmpeg!, output)).toMatchObject({ frames: 120, width: 320, height: 180 });
+    // A valid MP4 can still be a useless solid-colour render. Sample the actual encoded frames and
+    // require visible change across time so this integration test catches a blank/static composition.
+    const frameHashes = execFileSync(tools.ffmpeg!.path, ['-v', 'error', '-i', output, '-vf', 'fps=2', '-f', 'framemd5', '-'], { encoding: 'utf8' })
+      .split('\\n')
+      .filter((line) => /^\\s*\\d+,\\s*\\d+,\\s*\\d+,\\s*\\d+,\\s*[a-f0-9]{32}$/i.test(line))
+      .map((line) => line.split(',').at(-1)!.trim());
+    expect(new Set(frameHashes).size, 'the agent composition must visibly animate, not render as a solid-colour frame').toBeGreaterThan(2);
     const versions = await store.readVersions(slug);
     expect(versions[0]!.outputs[0]).toMatchObject({ format: 'test-wide', file: 'test-wide.mp4', width: 320, height: 180, verified: true });
     if (process.env.MS_RENDER_ARTIFACT_DIR) {
