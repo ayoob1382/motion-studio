@@ -127,6 +127,7 @@ jobs:
       - name: Real render, audio, subtitles and process-cleanup tests
         env:
           MS_REQUIRE_CHROME: '1'
+          MS_RENDER_ARTIFACT_DIR: ${{ runner.temp }}/motion-studio-render-artifacts
         run: >
           pnpm exec vitest run
           packages/core/test/render-jobs.chrome.test.ts
@@ -135,6 +136,15 @@ jobs:
           packages/core/test/render-process.chrome.test.ts
           packages/core/test/localization-render.chrome.test.ts
           packages/composition-runtime/test/subtitles-template.chrome.test.ts\n
+      - name: Upload real renderer smoke MP4
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: motion-studio-render-smoke
+          path: ${{ runner.temp }}/motion-studio-render-artifacts/motion-studio-render-smoke.mp4
+          if-no-files-found: error
+          retention-days: 7
+
   # Exercise the generated Bubblewrap argv against the real Ubuntu kernel and filesystem.
   # This is an integration smoke only; Gemini provider egress and unsupported file masks remain fail-closed.
   bubblewrap-linux-smoke:
