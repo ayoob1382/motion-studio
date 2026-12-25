@@ -1,0 +1,127 @@
+// @vitest-environment node
+/**
+ * End-to-end proof: the fake Claude agent creates a v2 composition, then the real Chrome/ffmpeg renderer
+ * renders that exact composition to an MP4. The agent is deliberately fake; this proves the pipeline wiring,
+ * not model quality or a live Claude account.
+ */
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import type { FastifyInstance } from 'fastify';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { FormatPreset, JobSummary } from '@motion-studio/shared';
+import { AppConfigStore } from '../src/app-config.ts';
+import { ClaudeCodeRunner } from '../src/agent/claude-code-runner.ts';
+import { CreativeStore } from '../src/creatives/creative-store.ts';
+import { Git } from '../src/git.ts';
+import { createFfmpegTools } from '../src/media/media-tools.ts';
+import { ChromeProvider } from '../src/render/chromium-provider.ts';
+import { countVideoFrames } from '../src/render/encode.ts';
+import { createRenderEngine } from '../src/render/renderer.ts';
+import { buildTestCore } from './helpers/core-app.ts';
+import { renderTools, buildRuntime } from './helpers/render-env.ts';
+import { testDownloads } from './helpers/downloads.ts';
+
+const tools = await renderTools('agent composition real render test');
+const FAKE = new URL('./fixtures/fake-claude.mjs', import.meta.url).pathname;
+const TOKEN = 'cd'.repeat(32);
+const H = { 'x-motion-studio-ui': TOKEN };
+const PRESET: FormatPreset = { id: 'test-wide', channel: 'Test', name: 'Wide', width: 320, height: 180, kind: 'video', extensions: ['mp4'], targetBitrateKbps: 800 };
+
+describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }, () => {
+  let work: string;
+  let ws: string;
+  let dist: string;
+  let renderTemp: string;
+  let app: FastifyInstance;
+
+  beforeAll(async () => {
+    work = mkdtempSync(join(tmpdir(), 'ms-agent-real-render-'));
+    ws = join(work, 'ws');
+    dist = join(work, 'dist');
+    renderTemp = join(work, 'render-tmp');
+    mkdirSync(renderTemp, { recursive: true });
+    await buildRuntime(dist);
+    app = await buildTestCore({
+      requireSandbox: false,
+      workspace: ws,
+      downloads: testDownloads(join(work, 'downloads')),
+      sandbox: async () => ({ available: false, reason: 'test' }),
+      appConfig: new AppConfigStore(join(work, 'config')),
+      git: new Git(),
+      runner: new ClaudeCodeRunner([process.execPath, FAKE], { killGraceMs: 200 }),
+      doctor: async () => [],
+      media: await createFfmpegTools(),
+      render: createRenderEngine({
+        provider: async () => new ChromeProvider({ exe: tools.chrome!.exe, kind: 'system', limits: { timeLimitMs: 30 * 60_000 } }),
+      }),
+      renderOptions: { distDir: dist, tempDir: renderTemp, parallel: 2, encoder: 'libx264' },
+    });
+    const project = await app.inject({ method: 'POST', url: '/api/projects', headers: H, payload: { name: 'Acme' } });
+    expect(project.statusCode, project.body).toBe(201);
+    const formats = await app.inject({ method: 'PUT', url: '/api/formats', headers: H, payload: { presets: [PRESET] } });
+    expect(formats.statusCode, formats.body).toBe(200);
+  }, 600_000);
+
+  afterAll(async () => {
+    await app?.close();
+    if (work) rmSync(work, { recursive: true, force: true });
+  });
+
+  async function waitJob(id: string): Promise<JobSummary> {
+    const until = Date.now() + 600_000;
+    while (Date.now() < until) {
+      const jobs = (await app.inject({ url: '/api/jobs', headers: H })).json() as JobSummary[];
+      const job = jobs.find((x) => x.id === id);
+      if (job && job.state !== 'queued' && job.state !== 'running') return job;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    throw new Error('timeout waiting for job');
+  }
+
+  it('renders the composition written by the agent with real Chrome and ffmpeg', async () => {
+    process.env.FAKE_CLAUDE_SCENARIO = 'composition';
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/projects/acme/creatives',
+      headers: H,
+      payload: {
+        title: 'Agent generated motion sample',
+        generate: true,
+        brief: { goal: 'Three ideas, one clear visual sequence', message: 'A generated motion graphics sample', formats: ['test-wide'], durationSec: 4, assets: [], notes: '' },
+      },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const slug = created.json().slug as string;
+    const generation = await waitJob((created.json().job as JobSummary).id);
+    expect(generation.state, generation.error).toBe('succeeded');
+
+    const store = new CreativeStore(join(ws, 'acme'));
+    const vdir = store.outputsDir(slug, 1);
+    const compositionFile = join(vdir, 'compositions', 'test-wide', 'composition.json');
+    expect(existsSync(compositionFile)).toBe(true);
+    const composition = JSON.parse((await import('node:fs')).readFileSync(compositionFile, 'utf8'));
+    expect(composition.scenes).toHaveLength(2);
+    expect(composition.tracks.some((track: { clips: unknown[] }) => track.clips.length > 0)).toBe(true);
+
+    const renderRequest = await app.inject({
+      method: 'POST',
+      url: `/api/projects/acme/creatives/${slug}/versions/1/render`,
+      headers: H,
+      payload: {},
+    });
+    expect(renderRequest.statusCode, renderRequest.body).toBe(202);
+    const rendered = await waitJob(renderRequest.json().id);
+    expect(rendered.state, rendered.error).toBe('succeeded');
+
+    const output = join(vdir, 'test-wide.mp4');
+    expect(existsSync(output)).toBe(true);
+    expect(await countVideoFrames(tools.ffmpeg!, output)).toMatchObject({ frames: 120, width: 320, height: 180 });
+    const versions = await store.readVersions(slug);
+    expect(versions[0]!.outputs[0]).toMatchObject({ format: 'test-wide', file: 'test-wide.mp4', width: 320, height: 180, verified: true });
+    if (process.env.MS_RENDER_ARTIFACT_DIR) {
+      mkdirSync(process.env.MS_RENDER_ARTIFACT_DIR, { recursive: true });
+      copyFileSync(output, join(process.env.MS_RENDER_ARTIFACT_DIR, 'motion-studio-agent-real-render.mp4'));
+    }
+  }, 900_000);
+});
