@@ -97,11 +97,11 @@ try {
 
   const exactReadInput = await resolveBubblewrapCommandInput({
     ...baseInput,
-    command: ['/usr/bin/python3', '-c', "import pathlib,sys; sys.exit(0 if pathlib.Path(sys.argv[1]).read_bytes() == b'' else 9)", secretFile],
+    command: ['/usr/bin/python3', '-c', "import pathlib,sys; p=pathlib.Path(sys.argv[1]); assert p.exists();\ntry: p.read_bytes()\nexcept PermissionError: sys.exit(0)\nsys.exit(9)", secretFile],
   });
   const exactReadInvocation = buildBubblewrapCommand(exactReadInput);
   const exactRead = await run(exactReadInvocation.command, exactReadInvocation.args, exactReadInvocation.env);
-  assert(exactRead.code === 0, `An exact read-denied file was not masked (exit=${exactRead.code}, stdout=${JSON.stringify(exactRead.stdout)}, stderr=${exactRead.stderr}, args=${JSON.stringify(exactReadInvocation.args)})`);
+  assert(exactRead.code === 0, `An exact read-denied file remained readable (exit=${exactRead.code}, stdout=${JSON.stringify(exactRead.stdout)}, stderr=${exactRead.stderr}, args=${JSON.stringify(exactReadInvocation.args)})`);
   console.log('PASS: exact read-denied file is masked');
 
   const exactWriteInput = await resolveBubblewrapCommandInput({
