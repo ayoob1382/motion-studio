@@ -16,16 +16,18 @@ const studioDir = join(projectRoot, '.studio');
 const secretFile = join(projectRoot, '.env');
 const lockedFile = join(projectRoot, 'locked.json');
 
-function run(command: string, args: string[], env: Record<string, string>, timeoutMs = 10_000, extraFds: number[] = []): Promise<{ code: number | null; signal: NodeJS.Signals | null; stderr: string }> {
+function run(command: string, args: string[], env: Record<string, string>, timeoutMs = 10_000, extraFds: number[] = []): Promise<{ code: number | null; signal: NodeJS.Signals | null; stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { env, stdio: ['ignore', 'ignore', 'pipe', ...extraFds] });
+    const child = spawn(command, args, { env, stdio: ['ignore', 'pipe', 'pipe', ...extraFds] });
+    let stdout = '';
     let stderr = '';
     const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => { stdout += chunk; });
     child.stderr.setEncoding('utf8').on('data', (chunk: string) => { stderr += chunk; });
     child.once('error', (error) => { clearTimeout(timer); reject(error); });
     child.once('close', (code, signal) => {
       clearTimeout(timer);
-      resolve({ code, signal, stderr });
+      resolve({ code, signal, stdout, stderr });
     });
   });
 }
@@ -99,7 +101,7 @@ try {
   });
   const exactReadInvocation = buildBubblewrapCommand(exactReadInput);
   const exactRead = await run(exactReadInvocation.command, exactReadInvocation.args, exactReadInvocation.env);
-  assert(exactRead.code === 0, 'An exact read-denied file exposed its contents');
+  assert(exactRead.code === 0, `An exact read-denied file was not masked (exit=${exactRead.code}, stdout=${JSON.stringify(exactRead.stdout)}, stderr=${exactRead.stderr}, args=${JSON.stringify(exactReadInvocation.args)})`);
   console.log('PASS: exact read-denied file is masked');
 
   const exactWriteInput = await resolveBubblewrapCommandInput({
