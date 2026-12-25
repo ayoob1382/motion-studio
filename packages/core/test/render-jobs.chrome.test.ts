@@ -275,6 +275,58 @@ describe.skipIf(!tools.ok)('render jobs in real Chrome', () => {
     expect(existsSync(join(old.vdir, LOGO.id, 'logo-dark.png'))).toBe(false);
   }, 900_000);
 
+  it('renders a multi-scene motion-graphics sample from a real composition', async () => {
+    const c = await app.inject({ method: 'POST', url: '/api/projects/acme/creatives', headers: H, payload: {
+      title: 'Motion graphics sample', generate: false,
+      brief: { goal: 'A short educational motion-graphics video', message: 'Three ideas, one clear visual sequence', formats: ['test-wide'], durationSec: 6, assets: [], notes: '' },
+    } });
+    expect(c.statusCode, c.body).toBe(201);
+    const slug = c.json().slug as string;
+    const store = new CreativeStore(join(ws, 'acme'));
+    const vdir = store.outputsDir(slug, 1);
+    const dir = join(vdir, 'compositions', 'test-wide');
+    const composition = {
+      $schema: 'motion-studio/composition@1', width: 320, height: 180, fps: 30, duration: 6, background: '#101827', fonts: [],
+      scenes: [
+        { id: 'idea-one', name: 'Idea one', start: 0, duration: 2 },
+        { id: 'idea-two', name: 'Idea two', start: 2, duration: 2 },
+        { id: 'idea-three', name: 'Idea three', start: 4, duration: 2 },
+      ],
+      tracks: [
+        { id: 'visuals', kind: 'visual', clips: [
+          { id: 'bar-one', type: 'shape', scene: 'idea-one', start: 0.25, duration: 1.5, props: { x: 24, y: 105, width: 272, height: 12, fill: '#38BDF8', radius: 6 }, animations: [{ preset: 'wipe', duration: 0.55 }] },
+          { id: 'bar-two', type: 'shape', scene: 'idea-two', start: 2.25, duration: 1.5, props: { x: 24, y: 105, width: 272, height: 12, fill: '#A78BFA', radius: 6 }, animations: [{ preset: 'wipe', duration: 0.55 }] },
+          { id: 'bar-three', type: 'shape', scene: 'idea-three', start: 4.25, duration: 1.5, props: { x: 24, y: 105, width: 272, height: 12, fill: '#34D399', radius: 6 }, animations: [{ preset: 'wipe', duration: 0.55 }] },
+          { id: 'dot-one', type: 'shape', scene: 'idea-one', start: 0.55, duration: 1.35, props: { x: 24, y: 70, width: 34, height: 34, fill: '#38BDF8', radius: 17 }, animations: [{ preset: 'popIn', duration: 0.45 }] },
+          { id: 'dot-two', type: 'shape', scene: 'idea-two', start: 2.55, duration: 1.35, props: { x: 143, y: 70, width: 34, height: 34, fill: '#A78BFA', radius: 17 }, animations: [{ preset: 'popIn', duration: 0.45 }] },
+          { id: 'dot-three', type: 'shape', scene: 'idea-three', start: 4.55, duration: 1.35, props: { x: 262, y: 70, width: 34, height: 34, fill: '#34D399', radius: 17 }, animations: [{ preset: 'popIn', duration: 0.45 }] },
+        ] },
+        { id: 'titles', kind: 'text', clips: [
+          { id: 'title-one', type: 'text', scene: 'idea-one', start: 0.25, duration: 1.7, props: { text: 'IDEA 01  /  EXPLORE', x: 24, y: 28, width: 272, height: 32, fontSize: 17, fontWeight: 'bold', color: '#F8FAFC' }, animations: [{ preset: 'slideUp', duration: 0.4 }] },
+          { id: 'title-two', type: 'text', scene: 'idea-two', start: 2.25, duration: 1.7, props: { text: 'IDEA 02  /  CONNECT', x: 24, y: 28, width: 272, height: 32, fontSize: 17, fontWeight: 'bold', color: '#F8FAFC' }, animations: [{ preset: 'slideUp', duration: 0.4 }] },
+          { id: 'title-three', type: 'text', scene: 'idea-three', start: 4.25, duration: 1.7, props: { text: 'IDEA 03  /  CREATE', x: 24, y: 28, width: 272, height: 32, fontSize: 17, fontWeight: 'bold', color: '#F8FAFC' }, animations: [{ preset: 'slideUp', duration: 0.4 }] },
+          { id: 'footer', type: 'text', start: 0.2, duration: 5.7, props: { text: 'MOTION STUDIO  •  COMPOSITION → VIDEO', x: 24, y: 148, width: 272, height: 20, fontSize: 9, color: '#94A3B8' } },
+        ] },
+      ],
+    };
+    writeFileSync(join(dir, 'composition.json'), JSON.stringify(composition));
+    const hash = (await readCompositionFolder(dir)).hash;
+    const compositions = [{ format: 'test-wide', dir: 'compositions/test-wide', hash, problems: [] }];
+    writeFileSync(join(vdir, 'manifest.json'), JSON.stringify({ schemaVersion: 2, compositions, renders: [] } satisfies ManifestV2));
+    await store.appendVersion(slug, { n: 1, commit: null, sessionId: null, status: 'complete', createdAt: new Date().toISOString(), request: 'Render a six-second motion graphics sample', outputs: [], problems: [], tools: [], renderCommand: null, basedOn: null, compositions });
+    const r = await app.inject({ method: 'POST', url: `/api/projects/acme/creatives/${slug}/versions/1/render`, headers: H, payload: {} });
+    expect(r.statusCode, r.body).toBe(202);
+    const job = await waitJob(r.json().id);
+    expect(job.state, job.error).toBe('succeeded');
+    const out = join(vdir, 'test-wide.mp4');
+    expect(await countVideoFrames(tools.ffmpeg!, out)).toMatchObject({ frames: 180, width: 320, height: 180 });
+    if (process.env.MS_RENDER_ARTIFACT_DIR) {
+      mkdirSync(process.env.MS_RENDER_ARTIFACT_DIR, { recursive: true });
+      copyFileSync(out, join(process.env.MS_RENDER_ARTIFACT_DIR, 'motion-studio-creative-sample.mp4'));
+    }
+    expect(renderState((await store.readVersions(slug))[0]!, 'test-wide')).toBe('rendered');
+  }, 900_000);
+
   it('an app quit during a render leaves no process and no partial output; a retry starts clean', async () => {
     const { slug, store, vdir } = await v2Creative('Quit', 4);
     providers.length = 0;
