@@ -309,6 +309,7 @@ describe.skipIf(!tools.ok)('render jobs in real Chrome', () => {
         ] },
       ],
     };
+    mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'composition.json'), JSON.stringify(composition));
     const hash = (await readCompositionFolder(dir)).hash;
     const compositions = [{ format: 'test-wide', dir: 'compositions/test-wide', hash, problems: [] }];
