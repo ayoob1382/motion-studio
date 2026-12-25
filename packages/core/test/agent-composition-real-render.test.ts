@@ -122,7 +122,7 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
     // A valid MP4 can still be a useless solid-colour render. Sample the actual encoded frames and
     // require visible change across time so this integration test catches a blank/static composition.
     const frameHashes = execFileSync(tools.ffmpeg!.path, ['-v', 'error', '-i', output, '-vf', 'fps=2', '-f', 'framemd5', '-'], { encoding: 'utf8' })
-      .split('\\n')
+      .split('\n')
       .filter((line) => /^\\s*\\d+,\\s*\\d+,\\s*\\d+,\\s*\\d+,\\s*\\d+,\\s*[a-f0-9]{32}$/i.test(line))
       .map((line) => line.split(',').at(-1)!.trim());
     expect(new Set(frameHashes).size, 'the agent composition must visibly animate, not render as a solid-colour frame').toBeGreaterThan(2);
