@@ -79,6 +79,15 @@ jobs:
         env:
           # Chrome and ffmpeg integration suites must run rather than silently skip.
           MS_REQUIRE_CHROME: '1'
+          MS_RENDER_ARTIFACT_DIR: ${{ runner.temp }}/motion-studio-agent-render-artifacts
+      - name: Upload agent-generated real-render MP4
+        if: success() && matrix.shard == 2
+        uses: actions/upload-artifact@v4
+        with:
+          name: motion-studio-agent-real-render
+          path: ${{ runner.temp }}/motion-studio-agent-render-artifacts/motion-studio-agent-real-render.mp4
+          if-no-files-found: error
+          retention-days: 7
       - run: pnpm build
         if: matrix.shard == 1
 
