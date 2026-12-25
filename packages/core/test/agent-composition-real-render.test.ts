@@ -83,6 +83,8 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
   it('renders the composition written by the agent with real Chrome and ffmpeg', async () => {
     process.env.FAKE_CLAUDE_SCENARIO = 'composition';
     process.env.FAKE_CLAUDE_RICH_COMPOSITION = '1';
+    process.env.FAKE_CLAUDE_TEXT = '1';
+    process.env.FAKE_CLAUDE_TEXT_VALUE = 'MOTION STUDIO';
     const created = await app.inject({
       method: 'POST',
       url: '/api/projects/acme/creatives',
@@ -105,6 +107,7 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
     const composition = JSON.parse((await import('node:fs')).readFileSync(compositionFile, 'utf8'));
     expect(composition.scenes).toHaveLength(2);
     expect(composition.tracks.some((track: { clips: unknown[] }) => track.clips.length > 0)).toBe(true);
+    expect(composition.tracks.some((track: { clips: Array<{ type?: string; props?: { text?: string } }> }) => track.clips.some((clip) => clip.type === 'text' && clip.props?.text === 'MOTION STUDIO'))).toBe(true);
 
     const renderRequest = await app.inject({
       method: 'POST',
