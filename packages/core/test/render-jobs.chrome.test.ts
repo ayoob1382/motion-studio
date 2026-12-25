@@ -11,7 +11,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { FastifyInstance } from 'fastify';
@@ -136,6 +136,12 @@ describe.skipIf(!tools.ok)('render jobs in real Chrome', () => {
     // No warning: the media was normalised (no "not prepared" note) and no frame needed the lenient rule.
     expect(job.notes ?? []).toEqual([]);
     const out = join(vdir, 'test-wide.mp4');
+    // CI may preserve this real render before the temporary creative is cleaned up.
+    // The artifact is a technical smoke sample, not a showcase of creative quality.
+    if (process.env.MS_RENDER_ARTIFACT_DIR) {
+      mkdirSync(process.env.MS_RENDER_ARTIFACT_DIR, { recursive: true });
+      copyFileSync(out, join(process.env.MS_RENDER_ARTIFACT_DIR, 'motion-studio-render-smoke.mp4'));
+    }
     const count = await countVideoFrames(tools.ffmpeg!, out);
     expect(count).toEqual({ frames: 60, width: 320, height: 180, audio: true }); // the audio comes from the original source
     const a = decodeStrips(tools.ffmpeg!, out, BOX_A, 2).map(readCode);
