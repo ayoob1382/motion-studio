@@ -1,0 +1,29 @@
+name: Linux FUSE deployment preflight
+on:
+  push:
+    branches: [experiment/fuse-preflight]
+    paths:
+      - "scripts/fuse-preflight.sh"
+      - ".github/workflows/fuse-preflight.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fuse-preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install FUSE utilities
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fuse3
+      - name: Inspect runner isolation and mount capabilities
+        run: bash scripts/fuse-preflight.sh
+      - name: Preserve environment evidence
+        if: always()
+        run: |
+          {
+            echo "## FUSE preflight"
+            bash scripts/fuse-preflight.sh 2>&1 || true
+          } >> "$GITHUB_STEP_SUMMARY"
