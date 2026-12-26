@@ -85,6 +85,9 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
     process.env.FAKE_CLAUDE_RICH_COMPOSITION = '1';
     process.env.FAKE_CLAUDE_TEXT = '1';
     process.env.FAKE_CLAUDE_TEXT_VALUE = 'MOTION STUDIO';
+    // The composition contract requires every text clip to reference a declared, bundled font.
+    // Resolve an installed system sans font and let the fake agent copy it into composition assets/.
+    process.env.FAKE_CLAUDE_FONT = execFileSync('fc-match', ['-f', '%{file}', 'sans'], { encoding: 'utf8' }).trim();
     const created = await app.inject({
       method: 'POST',
       url: '/api/projects/acme/creatives',
