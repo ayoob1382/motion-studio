@@ -247,8 +247,7 @@ export function quotePromptString(s: string): string {
   return JSON.stringify(s).replace(/[\u007f-\u009f\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 }
 
-/** Report 79: the section listing the library files attached to a message (project paths, quoted, with their kind). */export function attachedFilesSection(paths: readonly string[] | undefined): string[] {
-  if (!paths?.length) return [];
+/** Report 79: the section listing the library files attached to a message (project paths, quoted, with their kind). */export function attachedFilesSection(paths: readonly string[] | undefined): string[] {  if (!paths?.length) return [];
   return [
     '## Attached files',
     'The user attached these files in the project Assets to the message (project paths). Open them and use them as the request says:',
@@ -378,7 +377,7 @@ export const COMPOSITION_SECTION = [
   '- If subtitles are requested or available, keep subtitle cues aligned to the voice timing; do not duplicate the full subtitle sentence as large decorative text. Leave space for subtitles in the visual layout.',
   '- Review representative frames at the start, middle and end of every scene with preview_frames. Fix any frame where the subject is cropped, the text is unreadable, the visual does not match the message, or the composition appears static when movement is intended.',
   '- Prefer a small number of strong, distinct visual ideas over repeated loops, repeated scene templates or effects that add movement without explaining the message.',
-  '- Minimal example (a 1080×1920, 6 s video):',',
+  '- Minimal example (a 1080×1920, 6 s video):',
   '```json',
   '{ "$schema": "motion-studio/composition@1", "width": 1080, "height": 1920, "fps": 30, "duration": 6, "background": "#101828",',
   '  "fonts": [{ "family": "Inter", "src": "assets/Inter-400.woff2", "weight": 400 }, { "family": "Inter", "src": "assets/Inter-700.woff2", "weight": 700 }],',
@@ -497,8 +496,7 @@ function unreadMessagesSection(live: NonNullable<PromptInput['liveMessages']>): 
 /** Phase 13: the redirect message, verbatim and delimited as the user's words (F4). */
 /**
  * Final wave Q3: the redirect as written into the SAME run after an acknowledged interrupt (interrupt capability on). The
- * step in progress was cut short exactly as on the fallback path, so the partial-files note comes first, then the user's
- * words delimited as theirs (and their pinned comments).
+ * step in progress was cut short exactly as on the fallback path, so the partial-files note comes first, then the user's * words delimited as theirs (and their pinned comments).
  */
 export function interruptedRedirectText(note: string, text: string, pins: readonly Pin[]): string {
   return [
@@ -747,8 +745,7 @@ export function buildCreativePrompt(i: PromptInput): string {
   const { locale } = i;
   const contract = i.contract ?? 'compositions';
   const { brief } = i.creative;
-  const base = `creatives/${i.slug}`;
-  const outputDir = `${base}/outputs/v${i.version}`;
+  const base = `creatives/${i.slug}`;  const outputDir = `${base}/outputs/v${i.version}`;
   const targets = i.formats ?? brief.formats;
   const known = targets.map((id) => [id, findPreset(i.presets, id)] as const);
   const othersKept = brief.formats.some((id) => !targets.includes(id));
@@ -998,4 +995,3 @@ export function buildLocalizePrompt(i: LocalizePromptInput): string {
   };
   parts.push('', replyInstruction(i.locale), '', '```motion-studio-localize', JSON.stringify(block), '```');
   return parts.filter((l, idx, arr) => !(l === '' && arr[idx - 1] === '')).join('\n');
-}
