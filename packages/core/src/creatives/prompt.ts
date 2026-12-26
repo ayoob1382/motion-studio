@@ -247,8 +247,7 @@ export function quotePromptString(s: string): string {
   return JSON.stringify(s).replace(/[\u007f-\u009f\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 }
 
-/** Report 79: the section listing the library files attached to a message (project paths, quoted, with their kind). */
-export function attachedFilesSection(paths: readonly string[] | undefined): string[] {
+/** Report 79: the section listing the library files attached to a message (project paths, quoted, with their kind). */export function attachedFilesSection(paths: readonly string[] | undefined): string[] {
   if (!paths?.length) return [];
   return [
     '## Attached files',
@@ -368,7 +367,18 @@ export const COMPOSITION_SECTION = [
   '- html layers (`layers/*.html`) are for effects the clips cannot express: pure in time (CSS/WAAPI animations, or `window.msSeek = (t) => …` / `window.msTimeline`), signal loading with `window.msReady` (a promise), read `window.msParams`; `msReady` and `msSeek` never wait on time (no setTimeout, setInterval, Date or performance.now waits: time does not pass while a frame is rendered); no network, no Worker, no AudioContext, no media playing on its own.',
   // Report 38 (decision 1232): a will-change layer is rasterised once and resampled, so zoomed text came out blurred.
   '- In html layers never use `will-change` (nor `translateZ`/`translate3d` hacks) on elements that scale or rotate, such as a camera rig: renders rasterise every frame at the output size, and the hint only freezes the raster scale and blurs the text.',
-  '- Minimal example (a 1080×1920, 6 s video):',
+  '## Visual storytelling and timing',
+  '- Treat the brief as a story, not a collection of decorative shapes. Before building, identify the narration or key message, split it into clear beats, and assign each beat to a scene with a beginning, visual explanation and hand-off to the next scene.',
+  '- Every scene must communicate the specific idea being spoken or read at that moment. Choose visuals that explain the nouns, actions, comparisons or cause-and-effect in the message; do not use unrelated stock imagery, random circles or generic motion as filler.',
+  '- Keep the visual timeline aligned to the spoken script: introduce an object when it is mentioned, show a process while it is explained, and change or resolve the visual when the thought changes. Avoid showing a later concept early or leaving an unrelated image on screen.',
+  '- Make scene changes intentional: use a clear visual transition or a meaningful change in composition, not abrupt unrelated cuts. Vary scale, position and visual structure across scenes while preserving a coherent palette and typography.',
+  '- Animate objects with a clear purpose and readable path. Keep each object inside the frame and away from important text; avoid overlaps that obscure meaning, accidental clipping, off-screen elements and motion that finishes before its explanation.',
+  '- Use on-screen text as concise labels or emphasis, not as a wall of narration. Keep it readable at the target format, use declared bundled fonts, respect safe zones, and show each line long enough to read.',
+  '- If the brief requests narration or voice-over, create or use the actual voice asset through the available Motion Studio voice tools, put it on an audio track with role "voice", and set its script to the words actually spoken. Do not invent a voice clip or claim synchronization without a real audio asset.',
+  '- If subtitles are requested or available, keep subtitle cues aligned to the voice timing; do not duplicate the full subtitle sentence as large decorative text. Leave space for subtitles in the visual layout.',
+  '- Review representative frames at the start, middle and end of every scene with preview_frames. Fix any frame where the subject is cropped, the text is unreadable, the visual does not match the message, or the composition appears static when movement is intended.',
+  '- Prefer a small number of strong, distinct visual ideas over repeated loops, repeated scene templates or effects that add movement without explaining the message.',
+  '- Minimal example (a 1080×1920, 6 s video):',',
   '```json',
   '{ "$schema": "motion-studio/composition@1", "width": 1080, "height": 1920, "fps": 30, "duration": 6, "background": "#101828",',
   '  "fonts": [{ "family": "Inter", "src": "assets/Inter-400.woff2", "weight": 400 }, { "family": "Inter", "src": "assets/Inter-700.woff2", "weight": 700 }],',
@@ -497,8 +507,7 @@ export function interruptedRedirectText(note: string, text: string, pins: readon
     USER_REQUEST_OPEN,
     ...(text ? [defuseTags(text)] : []),
     ...(pins.length ? ['Pinned comments:', ...pins.map((p) => defuseTags(pinLine(p)))] : []),
-    USER_REQUEST_CLOSE,
-  ].join('\n');
+    USER_REQUEST_CLOSE,  ].join('\n');
 }
 
 function redirectSection(text: string, pins: Pin[] | undefined): string[] {
@@ -747,8 +756,7 @@ export function buildCreativePrompt(i: PromptInput): string {
   // agent's own name (report 55) said so, any other label as before.
   const nameOf = (id: string) => {
     const own = brief.formatLabels?.[id];
-    const name = formatDisplayName(i.presets, id, 'en');
-    const agents = agentNamedLabel(brief, id) !== null;
+    const name = formatDisplayName(i.presets, id, 'en');    const agents = agentNamedLabel(brief, id) !== null;
     return own ? `${name}, ${agents ? 'named' : 'labelled'} ${quotePromptString(oneLine(own, 60))}${agents ? ' by you' : ''}` : name;
   };
   // Instances of one preset in the same turn are separate designs, said once per preset (Phase 12).
