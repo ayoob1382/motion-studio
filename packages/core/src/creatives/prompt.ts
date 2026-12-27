@@ -995,3 +995,4 @@ export function buildLocalizePrompt(i: LocalizePromptInput): string {
   };
   parts.push('', replyInstruction(i.locale), '', '```motion-studio-localize', JSON.stringify(block), '```');
   return parts.filter((l, idx, arr) => !(l === '' && arr[idx - 1] === '')).join('\n');
+}
