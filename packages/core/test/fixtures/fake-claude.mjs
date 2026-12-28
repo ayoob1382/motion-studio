@@ -153,11 +153,11 @@ rl.once('line', async (line) => {
         };
         if (process.env.FAKE_CLAUDE_STORY_AV) {
           mkdirSync(join(dir, 'assets'), { recursive: true });
-          const voice = join(dir, 'assets', 'voice.wav');
-          const audio = spawnSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', `sine=frequency=440:duration=${duration}`, '-ar', '48000', '-ac', '2', voice], { stdio: 'ignore' });
-          if (audio.status !== 0) throw new Error('could not create the story voice fixture');
+          const voice = join(dir, 'assets', 'voice.mp3');
+          // Reuse a bundled, playable speech sample (not a generated sine tone) for the audio→composition→MP4 test.
+          copyFileSync(new URL('../../../../site/compositions/launch-16x9/assets/audio/vo-09.mp3', import.meta.url), voice);
           storyComposition.tracks.push(
-            { id: 'voice', kind: 'audio', clips: [{ id: 'voice-over', type: 'audio', src: 'assets/voice.wav', start: 0, duration, role: 'voice', script: 'A seed grows roots, then a stem and leaves.' }] },
+            { id: 'voice', kind: 'audio', clips: [{ id: 'voice-over', type: 'audio', src: 'assets/voice.mp3', start: 0, duration: 2.09, role: 'voice', script: 'Subtitles stay in sync with the voice.' }] },
             { id: 'subtitles', kind: 'subtitles', clips: [{ id: 'spoken-lines', type: 'subtitles', start: 0, duration, props: { fontSize: 20, fontWeight: 700, color: '#ffffff', align: 'center', position: 'bottom', margin: 18, maxWidth: 0.9, background: '#101827dd', boxPadding: 8, boxRadius: 6, entrance: 'fade', entranceSec: 0.12 } }] },
           );
         }
