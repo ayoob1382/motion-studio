@@ -151,6 +151,16 @@ rl.once('line', async (line) => {
             { id: 'text', kind: 'text', clips: textClips },
           ],
         };
+        if (process.env.FAKE_CLAUDE_STORY_AV) {
+          mkdirSync(join(dir, 'assets'), { recursive: true });
+          const voice = join(dir, 'assets', 'voice.wav');
+          const audio = spawnSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', `sine=frequency=440:duration=${duration}`, '-ar', '48000', '-ac', '2', voice], { stdio: 'ignore' });
+          if (audio.status !== 0) throw new Error('could not create the story voice fixture');
+          storyComposition.tracks.push(
+            { id: 'voice', kind: 'audio', clips: [{ id: 'voice-over', type: 'audio', src: 'assets/voice.wav', start: 0, duration, role: 'voice', script: 'A seed grows roots, then a stem and leaves.' }] },
+            { id: 'subtitles', kind: 'subtitles', clips: [{ id: 'spoken-lines', type: 'subtitles', start: 0, duration, props: { fontSize: 20, fontWeight: 700, color: '#ffffff', align: 'center', position: 'bottom', margin: 18, maxWidth: 0.9, background: '#101827dd', boxPadding: 8, boxRadius: 6, entrance: 'fade', entranceSec: 0.12 } }] },
+          );
+        }
         writeFileSync(join(dir, 'composition.json'), JSON.stringify(storyComposition, null, 2));
         continue;
       }
