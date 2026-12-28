@@ -41,13 +41,12 @@ describe('variant prompt', () => {
     expect(buildCreativePrompt({ ...base, kind: 'fix', problems: ['x'], variant })).not.toContain('## Variant');
   });
 
-  it('an old creative has no variant or video-storytelling section', () => {
-    const first = buildCreativePrompt({ ...base, kind: 'first' });
-    const iteration = buildCreativePrompt({ ...base, kind: 'iteration', userText: 'Logo più grande' });
-    for (const prompt of [first, iteration]) {
-      expect(prompt).not.toContain('## Variant');
-      expect(prompt).not.toContain('## Visual storytelling and timing');
-    }
+  it('adds video storytelling only when a video format is targeted', () => {
+    const video = buildCreativePrompt({ ...base, kind: 'first' });
+    const still = buildCreativePrompt({ ...base, kind: 'first', formats: ['web-banner-300x250'] });
+    expect(video).not.toContain('## Variant');
+    expect(video).toContain('## Visual storytelling and timing');
+    expect(still).not.toContain('## Visual storytelling and timing');
   });
 });
 
