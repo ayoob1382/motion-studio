@@ -126,7 +126,7 @@ rl.once('line', async (line) => {
         const visualClips = [
           { id: 'background', name: 'Night sky', type: 'shape', start: 0, duration, props: { x: 0, y: 0, width: f.width, height: f.height, fill: '#101827' } },
           soil,
-          { id: 'seed', name: 'Seed', type: 'shape', scene: 'seed', start: 0, duration: third, props: { x: Math.round(f.width * 0.46), y: soilY - 25, width: 42, height: 42, radius: 21, fill: '#b77945' }, animations: [{ preset: 'popIn', duration: 0.7 }] },
+          { id: 'seed-visual', name: 'Seed', type: 'shape', scene: 'seed', start: 0, duration: third, props: { x: Math.round(f.width * 0.46), y: soilY - 25, width: 42, height: 42, radius: 21, fill: '#b77945' }, animations: [{ preset: 'popIn', duration: 0.7 }] },
           { id: 'seed-roots', name: 'Seed with roots', type: 'shape', scene: 'roots', start: third, duration: third, props: { x: Math.round(f.width * 0.46), y: soilY - 25, width: 42, height: 42, radius: 21, fill: '#b77945' }, animations: [{ preset: 'fadeIn', duration: 0.4 }] },
           { id: 'main-root', name: 'Main root', type: 'shape', scene: 'roots', start: third, duration: third, props: { x: Math.round(f.width * 0.49), y: soilY + 10, width: 7, height: 58, radius: 3, fill: '#e8d2a6' }, animations: [{ preset: 'fadeIn', duration: 0.8 }] },
           { id: 'root-left', name: 'Left root', type: 'shape', scene: 'roots', start: third + 0.25, duration: third - 0.25, props: { x: Math.round(f.width * 0.43), y: soilY + 35, width: 42, height: 5, radius: 2, rotation: 28, fill: '#e8d2a6' }, animations: [{ preset: 'slideRight', duration: 0.7 }] },
