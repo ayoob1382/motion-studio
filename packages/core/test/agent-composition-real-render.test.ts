@@ -135,6 +135,7 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
     expect(subtitleTrack?.clips.some((clip) => clip.type === 'subtitles')).toBe(true);
     const voiceTrack = (composition.tracks as Array<{ kind: string; clips: TestClip[] }>).find((track) => track.kind === 'audio');
     expect(voiceTrack?.clips.some((clip) => clip.type === 'audio')).toBe(true);
+    expect(subtitles.cues).toHaveLength(3);
 
     const renderRequest = await app.inject({
       method: 'POST',
