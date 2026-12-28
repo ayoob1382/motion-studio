@@ -27,7 +27,7 @@ const tools = await renderTools('agent composition real render test');
 const FAKE = new URL('./fixtures/fake-claude.mjs', import.meta.url).pathname;
 const TOKEN = 'cd'.repeat(32);
 const H = { 'x-motion-studio-ui': TOKEN };
-const PRESET: FormatPreset = { id: 'test-wide', channel: 'Test', name: 'Wide', width: 320, height: 180, kind: 'video', extensions: ['mp4'], targetBitrateKbps: 800 };
+const PRESET: FormatPreset = { id: 'test-wide', channel: 'Test', name: 'Wide', width: 640, height: 360, kind: 'video', extensions: ['mp4'], targetBitrateKbps: 1200 };
 
 describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }, () => {
   let work: string;
@@ -82,9 +82,7 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
 
   it('renders the composition written by the agent with real Chrome and ffmpeg', async () => {
     process.env.FAKE_CLAUDE_SCENARIO = 'composition';
-    process.env.FAKE_CLAUDE_RICH_COMPOSITION = '1';
-    process.env.FAKE_CLAUDE_TEXT = '1';
-    process.env.FAKE_CLAUDE_TEXT_VALUE = 'MOTION STUDIO';
+    process.env.FAKE_CLAUDE_STORY_COMPOSITION = '1';
     // The composition contract requires every text clip to reference a declared, bundled font.
     // Resolve an installed system sans font and let the fake agent copy it into composition assets/.
     process.env.FAKE_CLAUDE_FONT = execFileSync('fc-match', ['-f', '%{file}', 'sans'], { encoding: 'utf8' }).trim();
@@ -95,7 +93,7 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
       payload: {
         title: 'Agent generated motion sample',
         generate: true,
-        brief: { goal: 'Three ideas, one clear visual sequence', message: 'A generated motion graphics sample', formats: ['test-wide'], durationSec: 4, assets: [], notes: '' },
+        brief: { goal: 'Three ideas, one clear visual sequence', message: 'Show how a seed becomes a sprout in three clear stages: seed, roots, then stem and leaves.', formats: ['test-wide'], durationSec: 9, assets: [], notes: '' },
       },
     });
     expect(created.statusCode, created.body).toBe(201);
@@ -108,9 +106,13 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
     const compositionFile = join(vdir, 'compositions', 'test-wide', 'composition.json');
     expect(existsSync(compositionFile)).toBe(true);
     const composition = JSON.parse((await import('node:fs')).readFileSync(compositionFile, 'utf8'));
-    expect(composition.scenes).toHaveLength(2);
-    expect(composition.tracks.some((track: { clips: unknown[] }) => track.clips.length > 0)).toBe(true);
-    expect(composition.tracks.some((track: { clips: Array<{ type?: string; props?: { text?: string } }> }) => track.clips.some((clip) => clip.type === 'text' && clip.props?.text === 'MOTION STUDIO'))).toBe(true);
+    expect(composition.scenes).toHaveLength(3);
+    const clips = composition.tracks.flatMap((track: { clips: Array<{ type?: string; scene?: string; props?: { text?: string }; animations?: unknown[] }> }) => track.clips);
+    expect(clips.some((clip) => clip.type === 'shape')).toBe(true);
+    const labels = clips.filter((clip) => clip.type === 'text').map((clip) => clip.props?.text);
+    expect(labels).toEqual(expect.arrayContaining(['1. A SEED', '2. ROOTS FORM', '3. A SPROUT']));
+    expect(new Set(clips.filter((clip) => clip.type === 'text').map((clip) => clip.scene)).size).toBe(3);
+    expect(clips.filter((clip) => clip.animations?.length).length).toBeGreaterThan(3);
 
     const renderRequest = await app.inject({
       method: 'POST',
@@ -124,7 +126,7 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
 
     const output = join(vdir, 'test-wide.mp4');
     expect(existsSync(output)).toBe(true);
-    expect(await countVideoFrames(tools.ffmpeg!, output)).toMatchObject({ frames: 120, width: 320, height: 180 });
+    expect(await countVideoFrames(tools.ffmpeg!, output)).toMatchObject({ frames: 270, width: 640, height: 360 });
     // A valid MP4 can still be a useless solid-colour render. Sample the actual encoded frames and
     // require visible change across time so this integration test catches a blank/static composition.
     const frameHashes = execFileSync(tools.ffmpeg!.path, ['-v', 'error', '-i', output, '-vf', 'fps=2', '-f', 'framemd5', '-'], { encoding: 'utf8' })
