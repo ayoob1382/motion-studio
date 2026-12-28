@@ -24,13 +24,16 @@ const waitForPending = () => vi.waitFor(() => expect(approvals.pending()).toHave
 let controller: AbortController;
 let sent: string[];
 const png = Buffer.from('png-bytes');
+// A real, playable speech fixture lets provider-tool tests exercise the saved-audio path;
+// it is a mocked provider response, not evidence of a live TTS request.
+const speechSample = new URL('../../../site/compositions/launch-16x9/assets/audio/vo-09.mp3', import.meta.url);
 const publicLookup = async () => [{ address: '93.184.216.34', family: 4 as const }];
 const fakeFetch = (async (url: string) => {
   sent.push(url);
   if (url.includes('/images/')) return new Response(JSON.stringify({ data: [{ b64_json: png.toString('base64') }] }), { status: 200, headers: { 'content-type': 'application/json' } });
-  if (url.startsWith('https://api.openai.com/v1/audio/')) return new Response(new Uint8Array([7, 7]), { status: 200, headers: { 'content-type': 'audio/mpeg' } });
+  if (url.startsWith('https://api.openai.com/v1/audio/')) return new Response(await readFile(speechSample), { status: 200, headers: { 'content-type': 'audio/mpeg' } });
   if (url.startsWith('https://api.elevenlabs.io/v2/voices')) return new Response(JSON.stringify({ voices: [{ voice_id: 'v1' }] }), { status: 200 });
-  if (url.startsWith('https://api.elevenlabs.io/')) return new Response(new Uint8Array([8]), { status: 200, headers: { 'content-type': 'audio/mpeg' } });
+  if (url.startsWith('https://api.elevenlabs.io/')) return new Response(await readFile(speechSample), { status: 200, headers: { 'content-type': 'audio/mpeg' } });
   if (url.startsWith('https://api.pexels.com/v1/search')) return new Response(JSON.stringify({ photos: [{ id: 5, width: 10, height: 10, url: 'https://www.pexels.com/photo/5/', photographer: 'Ada', src: { medium: 'https://images.pexels.com/m.jpg' } }] }), { status: 200 });
   if (url.startsWith('https://api.pexels.com/v1/photos/')) return new Response(JSON.stringify({ url: 'https://www.pexels.com/photo/5/', photographer: 'Ada', src: { original: 'https://images.pexels.com/o.jpg' } }), { status: 200 });
   if (url.startsWith('https://images.pexels.com/')) return new Response(new Uint8Array([9]), { status: 200, headers: { 'content-type': 'image/jpeg' } });
