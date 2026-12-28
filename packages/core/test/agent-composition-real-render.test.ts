@@ -107,7 +107,8 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
     expect(existsSync(compositionFile)).toBe(true);
     const composition = JSON.parse((await import('node:fs')).readFileSync(compositionFile, 'utf8'));
     expect(composition.scenes).toHaveLength(3);
-    const clips = composition.tracks.flatMap((track: { clips: Array<{ type?: string; scene?: string; props?: { text?: string }; animations?: unknown[] }> }) => track.clips);
+    type TestClip = { type?: string; scene?: string; props?: { text?: string }; animations?: unknown[] };
+    const clips: TestClip[] = (composition.tracks as Array<{ clips: TestClip[] }>).flatMap((track) => track.clips);
     expect(clips.some((clip) => clip.type === 'shape')).toBe(true);
     const labels = clips.filter((clip) => clip.type === 'text').map((clip) => clip.props?.text);
     expect(labels).toEqual(expect.arrayContaining(['1. A SEED', '2. ROOTS FORM', '3. A SPROUT']));
