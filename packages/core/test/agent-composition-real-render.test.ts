@@ -125,9 +125,7 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
       detected: 'en',
       timing: { version: 1, format: 'test-wide', fingerprint: '0'.repeat(64) },
       cues: [
-        { id: 'seed-line', start: 300, end: 2700, text: 'A seed rests in the soil.' },
-        { id: 'roots-line', start: 3300, end: 5700, text: 'Roots reach down for water.' },
-        { id: 'sprout-line', start: 6300, end: 8800, text: 'A green shoot reaches for light.' },
+        { id: 'voice-line', start: 100, end: 2200, text: 'Subtitles stay in sync with the voice.' },
       ],
     };
     await writeSubtitleSet(store.dir(slug), subtitles);
@@ -135,7 +133,8 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
     expect(subtitleTrack?.clips.some((clip) => clip.type === 'subtitles')).toBe(true);
     const voiceTrack = (composition.tracks as Array<{ kind: string; clips: TestClip[] }>).find((track) => track.kind === 'audio');
     expect(voiceTrack?.clips.some((clip) => clip.type === 'audio')).toBe(true);
-    expect(subtitles.cues).toHaveLength(3);
+    expect(subtitles.cues).toHaveLength(1);
+    expect(subtitles.cues[0]?.text).toBe('Subtitles stay in sync with the voice.');
 
     const renderRequest = await app.inject({
       method: 'POST',
