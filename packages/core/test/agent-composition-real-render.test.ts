@@ -135,7 +135,7 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
       .map((line) => line.split(',').at(-1)!.trim());
     expect(new Set(frameHashes).size, 'the agent composition must visibly animate, not render as a solid-colour frame').toBeGreaterThan(2);
     const versions = await store.readVersions(slug);
-    expect(versions[0]!.outputs[0]).toMatchObject({ format: 'test-wide', file: 'test-wide.mp4', width: 320, height: 180, verified: true });
+    expect(versions[0]!.outputs[0]).toMatchObject({ format: 'test-wide', file: 'test-wide.mp4', width: 640, height: 360, verified: true });
     if (process.env.MS_RENDER_ARTIFACT_DIR) {
       mkdirSync(process.env.MS_RENDER_ARTIFACT_DIR, { recursive: true });
       copyFileSync(output, join(process.env.MS_RENDER_ARTIFACT_DIR, 'motion-studio-agent-real-render.mp4'));
