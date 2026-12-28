@@ -348,6 +348,20 @@ export function pinLine(p: Pin): string {
  * The composition format in short (the full JSON Schema is `.studio/composition.schema.json`, about 27 KB, so it is not
  * inlined). The examples are minimal and valid; `.studio/context.md` has more.
  */
+export const VIDEO_STORYTELLING_SECTION = [
+  '## Visual storytelling and timing',
+  '- Treat the brief as a story, not a collection of decorative shapes. Before building, identify the narration or key message, split it into clear beats, and assign each beat to a scene with a beginning, visual explanation and hand-off to the next scene.',
+  '- Every scene must communicate the specific idea being spoken or read at that moment. Choose visuals that explain the nouns, actions, comparisons or cause-and-effect in the message; do not use unrelated stock imagery, random circles or generic motion as filler.',
+  '- Keep the visual timeline aligned to the spoken script: introduce an object when it is mentioned, show a process while it is explained, and change or resolve the visual when the thought changes. Avoid showing a later concept early or leaving an unrelated image on screen.',
+  '- Make scene changes intentional: use a clear visual transition or a meaningful change in composition, not abrupt unrelated cuts. Vary scale, position and visual structure across scenes while preserving a coherent palette and typography.',
+  '- Animate objects with a clear purpose and readable path. Keep each object inside the frame and away from important text; avoid overlaps that obscure meaning, accidental clipping, off-screen elements and motion that finishes before its explanation.',
+  '- Use on-screen text as concise labels or emphasis, not as a wall of narration. Keep it readable at the target format, use declared bundled fonts, respect safe zones, and show each line long enough to read.',
+  '- If the brief requests narration or voice-over, create or use the actual voice asset through the available Motion Studio voice tools, put it on an audio track with role "voice", and set its script to the words actually spoken. Do not invent a voice clip or claim synchronization without a real audio asset.',
+  '- If subtitles are requested or available, keep subtitle cues aligned to the voice timing; do not duplicate the full subtitle sentence as large decorative text. Leave space for subtitles in the visual layout.',
+  '- Review representative frames at the start, middle and end of every scene with preview_frames. Fix any frame where the subject is cropped, the text is unreadable, the visual does not match the message, or the composition appears static when movement is intended.',
+  '- Prefer a small number of strong, distinct visual ideas over repeated loops, repeated scene templates or effects that add movement without explaining the message.',
+];
+
 export const COMPOSITION_SECTION = [
   '## What to deliver: compositions (never rendered media)',
   '- For each format, write a composition folder `<outputs>/compositions/<format-id>/` with `composition.json`, plus `assets/` (images, video, audio, fonts, SVG) and `layers/` (html layers) when used. Motion Studio validates it, shows a live preview and renders the final video or image itself, on demand.',
@@ -366,17 +380,6 @@ export const COMPOSITION_SECTION = [
   '- html layers (`layers/*.html`) are for effects the clips cannot express: pure in time (CSS/WAAPI animations, or `window.msSeek = (t) => …` / `window.msTimeline`), signal loading with `window.msReady` (a promise), read `window.msParams`; `msReady` and `msSeek` never wait on time (no setTimeout, setInterval, Date or performance.now waits: time does not pass while a frame is rendered); no network, no Worker, no AudioContext, no media playing on its own.',
   // Report 38 (decision 1232): a will-change layer is rasterised once and resampled, so zoomed text came out blurred.
   '- In html layers never use `will-change` (nor `translateZ`/`translate3d` hacks) on elements that scale or rotate, such as a camera rig: renders rasterise every frame at the output size, and the hint only freezes the raster scale and blurs the text.',
-  '## Visual storytelling and timing',
-  '- Treat the brief as a story, not a collection of decorative shapes. Before building, identify the narration or key message, split it into clear beats, and assign each beat to a scene with a beginning, visual explanation and hand-off to the next scene.',
-  '- Every scene must communicate the specific idea being spoken or read at that moment. Choose visuals that explain the nouns, actions, comparisons or cause-and-effect in the message; do not use unrelated stock imagery, random circles or generic motion as filler.',
-  '- Keep the visual timeline aligned to the spoken script: introduce an object when it is mentioned, show a process while it is explained, and change or resolve the visual when the thought changes. Avoid showing a later concept early or leaving an unrelated image on screen.',
-  '- Make scene changes intentional: use a clear visual transition or a meaningful change in composition, not abrupt unrelated cuts. Vary scale, position and visual structure across scenes while preserving a coherent palette and typography.',
-  '- Animate objects with a clear purpose and readable path. Keep each object inside the frame and away from important text; avoid overlaps that obscure meaning, accidental clipping, off-screen elements and motion that finishes before its explanation.',
-  '- Use on-screen text as concise labels or emphasis, not as a wall of narration. Keep it readable at the target format, use declared bundled fonts, respect safe zones, and show each line long enough to read.',
-  '- If the brief requests narration or voice-over, create or use the actual voice asset through the available Motion Studio voice tools, put it on an audio track with role "voice", and set its script to the words actually spoken. Do not invent a voice clip or claim synchronization without a real audio asset.',
-  '- If subtitles are requested or available, keep subtitle cues aligned to the voice timing; do not duplicate the full subtitle sentence as large decorative text. Leave space for subtitles in the visual layout.',
-  '- Review representative frames at the start, middle and end of every scene with preview_frames. Fix any frame where the subject is cropped, the text is unreadable, the visual does not match the message, or the composition appears static when movement is intended.',
-  '- Prefer a small number of strong, distinct visual ideas over repeated loops, repeated scene templates or effects that add movement without explaining the message.',
   '- Minimal example (a 1080×1920, 6 s video):',
   '```json',
   '{ "$schema": "motion-studio/composition@1", "width": 1080, "height": 1920, "fps": 30, "duration": 6, "background": "#101828",',
@@ -847,6 +850,7 @@ export function buildCreativePrompt(i: PromptInput): string {
       ...(brief.storePack && i.kind !== 'fix' && i.kind !== 'redirect' ? ['', ...storePackPromptSection(brief.storePack)] : []),
       ...(identityKinds.size > 0 ? ['', ...identityPromptSection(identityKinds, brief.identity, (i.context?.kit.logos.length ?? 0) > 0, known.filter(([, p]) => p?.identity === 'logo').map(([id]) => id), !!i.variant)] : []),
       '', ...COMPOSITION_SECTION,
+      ...(known.some(([, p]) => p?.kind === 'video') ? ['', ...VIDEO_STORYTELLING_SECTION] : []),
       ...(i.sandboxed ? ['', ...SANDBOX_SECTION_COMPOSITIONS] : []),
       '', '## Where to work',
       `- Workspace: ${base}/work/ (sources, scripts, drafts)`,
