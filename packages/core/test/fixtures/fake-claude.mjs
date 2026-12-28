@@ -112,6 +112,8 @@ rl.once('line', async (line) => {
       if (f.maxDurationSec) duration = Math.min(duration, f.maxDurationSec);
       const half = Math.round(duration * 5) / 10;
       if (process.env.FAKE_CLAUDE_STORY_COMPOSITION && !still) {
+        const storyFonts = process.env.FAKE_CLAUDE_FONT ? [{ family: 'Mono', src: 'assets/Mono.woff2', weight: 700 }] : [];
+        if (storyFonts.length) { mkdirSync(join(dir, 'assets'), { recursive: true }); copyFileSync(process.env.FAKE_CLAUDE_FONT, join(dir, 'assets', 'Mono.woff2')); }
         const third = Math.round((duration / 3) * 10) / 10;
         const storyScenes = [
           { id: 'seed', name: 'A seed', start: 0, duration: third },
@@ -141,7 +143,7 @@ rl.once('line', async (line) => {
           { id: 'sprout-note', type: 'text', scene: 'sprout', start: third * 2 + 0.55, duration: third - 0.6, props: { x: 24, y: 62, width: f.width - 48, height: 30, text: 'The stem grows toward the light', fontFamily: 'Mono', fontSize: 14, color: '#dce6f2', align: 'center' } },
         ];
         const storyComposition = {
-          $schema: 'motion-studio/composition@1', width: f.width, height: f.height, fps: 30, duration, background: '#101827', fonts,
+          $schema: 'motion-studio/composition@1', width: f.width, height: f.height, fps: 30, duration, background: '#101827', fonts: storyFonts,
           scenes: storyScenes,
           tracks: [
             { id: 'visual', kind: 'visual', clips: visualClips },
