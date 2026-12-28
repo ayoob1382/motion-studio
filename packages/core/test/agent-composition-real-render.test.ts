@@ -22,6 +22,7 @@ import { createRenderEngine } from '../src/render/renderer.ts';
 import { buildTestCore } from './helpers/core-app.ts';
 import { renderTools, buildRuntime } from './helpers/render-env.ts';
 import { testDownloads } from './helpers/downloads.ts';
+import { writeSubtitleSet } from '../src/subtitles/store.ts';
 
 const tools = await renderTools('agent composition real render test');
 const FAKE = new URL('./fixtures/fake-claude.mjs', import.meta.url).pathname;
@@ -83,6 +84,7 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
   it('renders the composition written by the agent with real Chrome and ffmpeg', async () => {
     process.env.FAKE_CLAUDE_SCENARIO = 'composition';
     process.env.FAKE_CLAUDE_STORY_COMPOSITION = '1';
+    process.env.FAKE_CLAUDE_STORY_AV = '1';
     // The composition contract requires every text clip to reference a declared, bundled font.
     // Resolve an installed system sans font and let the fake agent copy it into composition assets/.
     process.env.FAKE_CLAUDE_FONT = execFileSync('fc-match', ['-f', '%{file}', 'sans'], { encoding: 'utf8' }).trim();
@@ -115,6 +117,25 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
     expect(new Set(clips.filter((clip) => clip.type === 'text').map((clip) => clip.scene)).size).toBe(3);
     expect(clips.filter((clip) => clip.animations?.length).length).toBeGreaterThan(3);
 
+    const subtitles = {
+      $schema: 'motion-studio/subtitles@1' as const,
+      lang: 'en' as const,
+      origin: 'speech' as const,
+      transcript: null,
+      detected: 'en',
+      timing: { version: 1, format: 'test-wide', fingerprint: '0'.repeat(64) },
+      cues: [
+        { id: 'seed-line', start: 300, end: 2700, text: 'A seed rests in the soil.' },
+        { id: 'roots-line', start: 3300, end: 5700, text: 'Roots reach down for water.' },
+        { id: 'sprout-line', start: 6300, end: 8800, text: 'A green shoot reaches for light.' },
+      ],
+    };
+    await writeSubtitleSet(store.dir(slug), subtitles);
+    const subtitleTrack = (composition.tracks as Array<{ kind: string; clips: TestClip[] }>).find((track) => track.kind === 'subtitles');
+    expect(subtitleTrack?.clips.some((clip) => clip.type === 'subtitles')).toBe(true);
+    const voiceTrack = (composition.tracks as Array<{ kind: string; clips: TestClip[] }>).find((track) => track.kind === 'audio');
+    expect(voiceTrack?.clips.some((clip) => clip.type === 'audio')).toBe(true);
+
     const renderRequest = await app.inject({
       method: 'POST',
       url: `/api/projects/acme/creatives/${slug}/versions/1/render`,
@@ -128,6 +149,8 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
     const output = join(vdir, 'test-wide.mp4');
     expect(existsSync(output)).toBe(true);
     expect(await countVideoFrames(tools.ffmpeg!, output)).toMatchObject({ frames: 270, width: 640, height: 360 });
+    // The final MP4 must carry the generated voice track, not merely an audio clip in composition.json.
+    expect(() => execFileSync(tools.ffmpeg!.path, ['-v', 'error', '-i', output, '-map', '0:a:0', '-f', 'null', '-'], { stdio: 'pipe' })).not.toThrow();
     // A valid MP4 can still be a useless solid-colour render. Sample the actual encoded frames and
     // require visible change across time so this integration test catches a blank/static composition.
     const frameHashes = execFileSync(tools.ffmpeg!.path, ['-v', 'error', '-i', output, '-vf', 'fps=2', '-f', 'framemd5', '-'], { encoding: 'utf8' })
@@ -136,7 +159,7 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
       .map((line) => line.split(',').at(-1)!.trim());
     expect(new Set(frameHashes).size, 'the agent composition must visibly animate, not render as a solid-colour frame').toBeGreaterThan(2);
     const versions = await store.readVersions(slug);
-    expect(versions[0]!.outputs[0]).toMatchObject({ format: 'test-wide', file: 'test-wide.mp4', width: 640, height: 360, verified: true });
+    expect(versions[0]!.outputs[0]).toMatchObject({ format: 'test-wide', file: 'test-wide.mp4', width: 640, height: 360, verified: true, subtitles: { lang: 'en' } });
     if (process.env.MS_RENDER_ARTIFACT_DIR) {
       mkdirSync(process.env.MS_RENDER_ARTIFACT_DIR, { recursive: true });
       copyFileSync(output, join(process.env.MS_RENDER_ARTIFACT_DIR, 'motion-studio-agent-real-render.mp4'));
