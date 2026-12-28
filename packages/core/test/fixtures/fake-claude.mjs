@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Test double for the `claude` CLI. Scenario via FAKE_CLAUDE_SCENARIO: ok | tool | usage_stream | crash | hang | hang_ignore_term | garbage | error_result | leak_fd | render | render_missing_once | render_never | render_then_crash | render_touch | brand | brand_invalid | brand_many_dropped | brand_big_guidelines | brand_symlink_summary | brand_outside_assets | brand_mixed | composition | composition_invalid | composition_layer | composition_edit
-// Output contract v2 (Task 5b): `composition` writes a valid composition folder per format of the block (shapes only, two
-// scenes; a still for image formats), tagged with FAKE_CLAUDE_COMP_TAG (default: the version folder, so every turn differs);
+// Output contract v2 (Task 5b): `composition` writes a valid composition folder per format of the block, tagged with
+// FAKE_CLAUDE_COMP_TAG (default: the version folder, so every turn differs). The default fixture is deliberately simple;
+// FAKE_CLAUDE_STORY_COMPOSITION=1 opts into a three-scene seed→roots→sprout educational sequence for the real-render test.
 // `composition_invalid` writes an invalid one (fps 7) on the first attempt and a valid one in the fix attempt
 // (FAKE_CLAUDE_ALWAYS_INVALID=1: every attempt); `composition_layer` adds an html layer that calls fetch (advisory warning).
 // FAKE_CLAUDE_NO_SCENES=1: compositions without scenes (normalisation adds one). FAKE_CLAUDE_SYMLINKS=<json [[name, target], …]>:
