@@ -95,7 +95,7 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
       payload: {
         title: 'Agent generated motion sample',
         generate: true,
-        brief: { goal: 'Three ideas, one clear visual sequence', message: 'Show how a seed becomes a sprout in three clear stages: seed, roots, then stem and leaves.', formats: ['test-wide'], durationSec: 9, assets: [], notes: '' },
+        brief: { goal: 'Show voice and subtitles staying synchronized', message: 'Explain subtitle synchronization in three visual stages: voice waveform, spoken caption, then aligned audio and subtitle timelines.', formats: ['test-wide'], durationSec: 2.1, assets: [], notes: '' },
       },
     });
     expect(created.statusCode, created.body).toBe(201);
@@ -113,7 +113,7 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
     const clips: TestClip[] = (composition.tracks as Array<{ clips: TestClip[] }>).flatMap((track) => track.clips);
     expect(clips.some((clip) => clip.type === 'shape')).toBe(true);
     const labels = clips.filter((clip) => clip.type === 'text').map((clip) => clip.props?.text);
-    expect(labels).toEqual(expect.arrayContaining(['1. A SEED', '2. ROOTS FORM', '3. A SPROUT']));
+    expect(labels).toEqual(expect.arrayContaining(['1. VOICE', '2. CAPTION', '3. SYNC', 'Subtitles stay in sync with the voice.']));
     expect(new Set(clips.filter((clip) => clip.type === 'text').map((clip) => clip.scene)).size).toBe(3);
     expect(clips.filter((clip) => clip.animations?.length).length).toBeGreaterThan(3);
 
@@ -125,7 +125,7 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
       detected: 'en',
       timing: { version: 1, format: 'test-wide', fingerprint: '0'.repeat(64) },
       cues: [
-        { id: 'voice-line', start: 100, end: 2200, text: 'Subtitles stay in sync with the voice.' },
+        { id: 'voice-line', start: 0, end: 2090, text: 'Subtitles stay in sync with the voice.' },
       ],
     };
     await writeSubtitleSet(store.dir(slug), subtitles);
@@ -148,7 +148,7 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
 
     const output = join(vdir, 'test-wide.mp4');
     expect(existsSync(output)).toBe(true);
-    expect(await countVideoFrames(tools.ffmpeg!, output)).toMatchObject({ frames: 270, width: 640, height: 360 });
+    expect(await countVideoFrames(tools.ffmpeg!, output)).toMatchObject({ frames: 63, width: 640, height: 360 });
     // The final MP4 must carry the generated voice track, not merely an audio clip in composition.json.
     expect(() => execFileSync(tools.ffmpeg!.path, ['-v', 'error', '-i', output, '-map', '0:a:0', '-f', 'null', '-'], { stdio: 'pipe' })).not.toThrow();
     // A valid MP4 can still be a useless solid-colour render. Sample the actual encoded frames and
