@@ -115,33 +115,34 @@ rl.once('line', async (line) => {
       if (process.env.FAKE_CLAUDE_STORY_COMPOSITION && !still) {
         const storyFonts = process.env.FAKE_CLAUDE_FONT ? [{ family: 'Mono', src: 'assets/Mono.woff2', weight: 700 }] : [];
         if (storyFonts.length) { mkdirSync(join(dir, 'assets'), { recursive: true }); copyFileSync(process.env.FAKE_CLAUDE_FONT, join(dir, 'assets', 'Mono.woff2')); }
-        const third = Math.round((duration / 3) * 10) / 10;
+        const third = Math.round((duration / 3) * 100) / 100;
         const storyScenes = [
-          { id: 'seed', name: 'A seed', start: 0, duration: third },
-          { id: 'roots', name: 'Roots form', start: third, duration: third },
-          { id: 'sprout', name: 'A sprout', start: third * 2, duration: Math.round((duration - third * 2) * 10) / 10 },
+          { id: 'voice', name: 'Voice waveform', start: 0, duration: third },
+          { id: 'caption', name: 'Spoken caption', start: third, duration: third },
+          { id: 'sync', name: 'Aligned timeline', start: third * 2, duration: Math.round((duration - third * 2) * 100) / 100 },
         ];
-        const soilY = Math.round(f.height * 0.76);
-        const soil = { id: 'soil', name: 'Soil', type: 'shape', start: 0, duration, props: { x: 0, y: soilY, width: f.width, height: f.height - soilY, fill: '#65452f' } };
+        const centerX = Math.round(f.width / 2);
+        const centerY = Math.round(f.height * 0.48);
         const visualClips = [
-          { id: 'background', name: 'Night sky', type: 'shape', start: 0, duration, props: { x: 0, y: 0, width: f.width, height: f.height, fill: '#101827' } },
-          soil,
-          { id: 'seed-visual', name: 'Seed', type: 'shape', scene: 'seed', start: 0, duration: third, props: { x: Math.round(f.width * 0.46), y: soilY - 25, width: 42, height: 42, radius: 21, fill: '#b77945' }, animations: [{ preset: 'popIn', duration: 0.7 }] },
-          { id: 'seed-roots', name: 'Seed with roots', type: 'shape', scene: 'roots', start: third, duration: third, props: { x: Math.round(f.width * 0.46), y: soilY - 25, width: 42, height: 42, radius: 21, fill: '#b77945' }, animations: [{ preset: 'fadeIn', duration: 0.4 }] },
-          { id: 'main-root', name: 'Main root', type: 'shape', scene: 'roots', start: third, duration: third, props: { x: Math.round(f.width * 0.49), y: soilY + 10, width: 7, height: 58, radius: 3, fill: '#e8d2a6' }, animations: [{ preset: 'fadeIn', duration: 0.8 }] },
-          { id: 'root-left', name: 'Left root', type: 'shape', scene: 'roots', start: third + 0.25, duration: third - 0.25, props: { x: Math.round(f.width * 0.43), y: soilY + 35, width: 42, height: 5, radius: 2, rotation: 28, fill: '#e8d2a6' }, animations: [{ preset: 'slideRight', duration: 0.7 }] },
-          { id: 'root-right', name: 'Right root', type: 'shape', scene: 'roots', start: third + 0.4, duration: third - 0.4, props: { x: Math.round(f.width * 0.51), y: soilY + 43, width: 42, height: 5, radius: 2, rotation: -28, fill: '#e8d2a6' }, animations: [{ preset: 'slideLeft', duration: 0.7 }] },
-          { id: 'stem', name: 'Growing stem', type: 'shape', scene: 'sprout', start: third * 2, duration: third, props: { x: Math.round(f.width * 0.49), y: soilY - 5, width: 9, height: 112, radius: 4, fill: '#5bd18b' }, animations: [{ prop: 'y', from: 0, to: -107, duration: 2.2, ease: 'ease-out' }] },
-          { id: 'leaf-left', name: 'Left leaf', type: 'shape', scene: 'sprout', start: third * 2 + 0.8, duration: third - 0.8, props: { x: Math.round(f.width * 0.39), y: soilY - 100, width: 52, height: 23, radius: 12, rotation: -24, fill: '#5bd18b' }, animations: [{ preset: 'popIn', duration: 0.5 }] },
-          { id: 'leaf-right', name: 'Right leaf', type: 'shape', scene: 'sprout', start: third * 2 + 1.05, duration: third - 1.05, props: { x: Math.round(f.width * 0.51), y: soilY - 125, width: 52, height: 23, radius: 12, rotation: 24, fill: '#78e0a0' }, animations: [{ preset: 'popIn', duration: 0.5 }] },
+          { id: 'background', name: 'Deep navy background', type: 'shape', start: 0, duration, props: { x: 0, y: 0, width: f.width, height: f.height, fill: '#101827' } },
+          ...Array.from({ length: 9 }, (_, i) => ({
+            id: `wave-${i}`, name: 'Voice waveform bar', type: 'shape', scene: 'voice', start: 0.04 * i, duration: third - 0.04 * i,
+            props: { x: centerX - 150 + i * 36, y: centerY - (18 + (i % 4) * 13), width: 12, height: 36 + (i % 4) * 26, radius: 6, fill: i % 2 ? '#5bd18b' : '#70c8ff' },
+            animations: [{ preset: 'popIn', duration: 0.28 }],
+          })),
+          { id: 'caption-card', name: 'Caption card', type: 'shape', scene: 'caption', start: third, duration: third, props: { x: 54, y: centerY - 38, width: f.width - 108, height: 76, radius: 12, fill: '#26364c' }, animations: [{ preset: 'slideUp', duration: 0.28 }] },
+          { id: 'caption-accent', name: 'Caption accent', type: 'shape', scene: 'caption', start: third + 0.08, duration: third - 0.08, props: { x: 54, y: centerY - 38, width: 8, height: 76, radius: 4, fill: '#5bd18b' }, animations: [{ preset: 'fadeIn', duration: 0.2 }] },
+          { id: 'audio-line', name: 'Audio timeline', type: 'shape', scene: 'sync', start: third * 2, duration: third, props: { x: 70, y: centerY - 28, width: f.width - 140, height: 14, radius: 7, fill: '#70c8ff' }, animations: [{ preset: 'slideRight', duration: 0.32 }] },
+          { id: 'subtitle-line', name: 'Subtitle timeline', type: 'shape', scene: 'sync', start: third * 2 + 0.08, duration: third - 0.08, props: { x: 70, y: centerY + 28, width: f.width - 140, height: 14, radius: 7, fill: '#5bd18b' }, animations: [{ preset: 'slideRight', duration: 0.32 }] },
+          { id: 'playhead', name: 'Synchronized playhead', type: 'shape', scene: 'sync', start: third * 2, duration: third, props: { x: 70, y: centerY - 48, width: 5, height: 110, radius: 2, fill: '#ffffff' }, animations: [{ prop: 'x', from: 70, to: f.width - 75, duration: third, ease: 'linear' }] },
         ];
         const textClips = [
-          { id: 'seed-title', type: 'text', scene: 'seed', start: 0.15, duration: third - 0.2, props: { x: 20, y: 18, width: f.width - 40, height: 42, text: '1. A SEED', fontFamily: 'Mono', fontSize: 25, fontWeight: 700, color: '#ffffff', align: 'center' }, animations: [{ preset: 'slideUp', duration: 0.5 }] },
-          { id: 'seed-note', type: 'text', scene: 'seed', start: 0.55, duration: third - 0.6, props: { x: 24, y: 62, width: f.width - 48, height: 30, text: 'Life begins beneath the soil', fontFamily: 'Mono', fontSize: 14, color: '#dce6f2', align: 'center' } },
-          { id: 'root-title', type: 'text', scene: 'roots', start: third + 0.15, duration: third - 0.2, props: { x: 20, y: 18, width: f.width - 40, height: 42, text: '2. ROOTS FORM', fontFamily: 'Mono', fontSize: 25, fontWeight: 700, color: '#ffffff', align: 'center' }, animations: [{ preset: 'slideUp', duration: 0.5 }] },
-          { id: 'root-note', type: 'text', scene: 'roots', start: third + 0.55, duration: third - 0.6, props: { x: 24, y: 62, width: f.width - 48, height: 30, text: 'Roots absorb water and minerals', fontFamily: 'Mono', fontSize: 14, color: '#dce6f2', align: 'center' } },
-          { id: 'sprout-title', type: 'text', scene: 'sprout', start: third * 2 + 0.15, duration: third - 0.2, props: { x: 20, y: 18, width: f.width - 40, height: 42, text: '3. A SPROUT', fontFamily: 'Mono', fontSize: 25, fontWeight: 700, color: '#ffffff', align: 'center' }, animations: [{ preset: 'slideUp', duration: 0.5 }] },
-          { id: 'sprout-note', type: 'text', scene: 'sprout', start: third * 2 + 0.55, duration: third - 0.6, props: { x: 24, y: 62, width: f.width - 48, height: 30, text: 'The stem grows toward the light', fontFamily: 'Mono', fontSize: 14, color: '#dce6f2', align: 'center' } },
+          { id: 'voice-title', type: 'text', scene: 'voice', start: 0.03, duration: third - 0.03, props: { x: 20, y: 18, width: f.width - 40, height: 42, text: '1. VOICE', fontFamily: 'Mono', fontSize: 25, fontWeight: 700, color: '#ffffff', align: 'center' }, animations: [{ preset: 'slideUp', duration: 0.28 }] },
+          { id: 'voice-note', type: 'text', scene: 'voice', start: 0.12, duration: third - 0.12, props: { x: 24, y: 62, width: f.width - 48, height: 30, text: 'A spoken sentence becomes audio', fontFamily: 'Mono', fontSize: 14, color: '#dce6f2', align: 'center' } },
+          { id: 'caption-title', type: 'text', scene: 'caption', start: third + 0.03, duration: third - 0.03, props: { x: 20, y: 18, width: f.width - 40, height: 42, text: '2. CAPTION', fontFamily: 'Mono', fontSize: 25, fontWeight: 700, color: '#ffffff', align: 'center' }, animations: [{ preset: 'slideUp', duration: 0.28 }] },
+          { id: 'caption-note', type: 'text', scene: 'caption', start: third + 0.12, duration: third - 0.12, props: { x: 64, y: centerY - 24, width: f.width - 128, height: 48, text: 'Subtitles stay in sync with the voice.', fontFamily: 'Mono', fontSize: 17, color: '#ffffff', align: 'center' } },
+          { id: 'sync-title', type: 'text', scene: 'sync', start: third * 2 + 0.03, duration: third - 0.03, props: { x: 20, y: 18, width: f.width - 40, height: 42, text: '3. SYNC', fontFamily: 'Mono', fontSize: 25, fontWeight: 700, color: '#ffffff', align: 'center' }, animations: [{ preset: 'slideUp', duration: 0.28 }] },
+          { id: 'sync-note', type: 'text', scene: 'sync', start: third * 2 + 0.12, duration: third - 0.12, props: { x: 24, y: f.height - 48, width: f.width - 48, height: 26, text: 'Audio and text share one timeline', fontFamily: 'Mono', fontSize: 14, color: '#dce6f2', align: 'center' } },
         ];
         const storyComposition = {
           $schema: 'motion-studio/composition@1', width: f.width, height: f.height, fps: 30, duration, background: '#101827', fonts: storyFonts,
