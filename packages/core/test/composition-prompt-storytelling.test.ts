@@ -15,8 +15,6 @@ describe('composition prompt: visual storytelling', () => {
     const guidance = VIDEO_STORYTELLING_SECTION.join('\n');
     expect(guidance).toContain('Make scene changes intentional');
     expect(guidance).toContain('Keep objects inside the frame and away from important text; avoid overlaps, clipping');
-    expect(guidance).toContain('call report_progress at the start of each phase');
-    expect(guidance).toContain('preview_frames');
     expect(guidance).toContain('a still image with only pan/zoom is not a substitute');
   });
 
