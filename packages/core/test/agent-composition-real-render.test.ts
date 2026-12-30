@@ -5,7 +5,8 @@
  * not model quality or a live Claude account.
  */
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { FastifyInstance } from 'fastify';
@@ -23,6 +24,12 @@ import { buildTestCore } from './helpers/core-app.ts';
 import { renderTools, buildRuntime } from './helpers/render-env.ts';
 import { testDownloads } from './helpers/downloads.ts';
 import { writeSubtitleSet } from '../src/subtitles/store.ts';
+import { ApprovalBroker } from '../src/approvals/broker.ts';
+import { providerTools } from '../src/bridge/provider-tools.ts';
+import { MemoryVault } from '../src/secrets/vault.ts';
+import { NoMediaTools } from '../src/media/media-tools.ts';
+import { workspaceSettingsSchema } from '@motion-studio/shared';
+import { testConfigDir } from './helpers/core-app.ts';
 
 const tools = await renderTools('agent composition real render test');
 const FAKE = new URL('./fixtures/fake-claude.mjs', import.meta.url).pathname;
@@ -67,6 +74,7 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
 
   afterAll(async () => {
     await app?.close();
+    delete process.env.FAKE_CLAUDE_VOICE_FILE;
     if (work) rmSync(work, { recursive: true, force: true });
   });
 
@@ -85,6 +93,20 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
     process.env.FAKE_CLAUDE_SCENARIO = 'composition';
     process.env.FAKE_CLAUDE_STORY_COMPOSITION = '1';
     process.env.FAKE_CLAUDE_STORY_AV = '1';
+    const projectDir = join(ws, 'acme');
+    const speechSample = new URL('../../../site/compositions/launch-16x9/assets/audio/vo-09.mp3', import.meta.url);
+    const ttsFetch = (async () => new Response(await readFile(speechSample), { status: 200, headers: { 'content-type': 'audio/mpeg' } })) as typeof fetch;
+    const approvals = new ApprovalBroker({ configDir: testConfigDir(), broadcast: () => {} });
+    const tts = providerTools({
+      vault: new MemoryVault({ OPENAI_API_KEY: 'sk-test' }), approvals, media: NoMediaTools, fetch: ttsFetch,
+      lookup: async () => [{ address: '93.184.216.34', family: 4 as const }], broadcast: () => {},
+      settings: async () => workspaceSettingsSchema.parse({ schemaVersion: 1, confirmPaidProviders: false }),
+    });
+    const speechText = 'Subtitles stay in sync with the voice.';
+    const voice = await tts.tts!({ jobId: 'tts-render-integration', kind: 'creative', projectSlug: 'acme', projectDir, creativeSlug: 'agent-generated-motion-sample', sandboxed: false, autoApproveAtStart: false, emit: () => {}, signal: new AbortController().signal }, { text: speechText, name: 'integration-voice' }) as { file: string; provider: string };
+    expect(voice.provider).toBe('openai');
+    expect(existsSync(join(projectDir, voice.file))).toBe(true);
+    process.env.FAKE_CLAUDE_VOICE_FILE = join(projectDir, voice.file);
     // The composition contract requires every text clip to reference a declared, bundled font.
     // Resolve an installed system sans font and let the fake agent copy it into composition assets/.
     process.env.FAKE_CLAUDE_FONT = execFileSync('fc-match', ['-f', '%{file}', 'sans'], { encoding: 'utf8' }).trim();
@@ -107,7 +129,7 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
     const vdir = store.outputsDir(slug, 1);
     const compositionFile = join(vdir, 'compositions', 'test-wide', 'composition.json');
     expect(existsSync(compositionFile)).toBe(true);
-    const composition = JSON.parse((await import('node:fs')).readFileSync(compositionFile, 'utf8'));
+    const composition = JSON.parse(readFileSync(compositionFile, 'utf8'));
     expect(composition.scenes).toHaveLength(3);
     type TestClip = { type?: string; scene?: string; props?: { text?: string }; animations?: unknown[] };
     const clips: TestClip[] = (composition.tracks as Array<{ clips: TestClip[] }>).flatMap((track) => track.clips);
@@ -131,8 +153,8 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
     await writeSubtitleSet(store.dir(slug), subtitles);
     const subtitleTrack = (composition.tracks as Array<{ kind: string; clips: TestClip[] }>).find((track) => track.kind === 'subtitles');
     expect(subtitleTrack?.clips.some((clip) => clip.type === 'subtitles')).toBe(true);
-    const voiceTrack = (composition.tracks as Array<{ kind: string; clips: TestClip[] }>).find((track) => track.kind === 'audio');
-    expect(voiceTrack?.clips.some((clip) => clip.type === 'audio')).toBe(true);
+    const voiceTrack = (composition.tracks as Array<{ kind: string; clips: Array<TestClip & { src?: string }> }>).find((track) => track.kind === 'audio');
+    expect(voiceTrack?.clips.some((clip) => clip.type === 'audio' && clip.src === 'assets/voice.mp3')).toBe(true);
     expect(subtitles.cues).toHaveLength(1);
     expect(subtitles.cues[0]?.text).toBe('Subtitles stay in sync with the voice.');
 
