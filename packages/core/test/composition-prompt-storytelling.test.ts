@@ -2,18 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { VIDEO_STORYTELLING_SECTION } from '../src/creatives/prompt.ts';
 
 describe('composition prompt: visual storytelling', () => {
-  it('requires scene-by-scene semantic alignment instead of decorative filler', () => {
+  it('requires phrase-to-visual semantic alignment instead of decorative filler', () => {
     const guidance = VIDEO_STORYTELLING_SECTION.join('\n');
     expect(guidance).toContain('Treat the brief as a story, not a collection of decorative shapes');
-    expect(guidance).toContain('Every scene must communicate the specific idea being spoken or read at that moment');
+    expect(guidance).toContain('exact spoken phrase → visible entity/action → intended viewer inference');
+    expect(guidance).toContain('Every scene and every important visual change must communicate the specific idea being spoken at that moment');
     expect(guidance).toContain('do not use unrelated stock imagery, random circles or generic motion as filler');
+    expect(guidance).toContain('understood with audio muted and captions hidden');
   });
 
   it('requires intentional transitions, safe readable motion and frame review', () => {
     const guidance = VIDEO_STORYTELLING_SECTION.join('\n');
     expect(guidance).toContain('Make scene changes intentional');
-    expect(guidance).toContain('avoid overlaps that obscure meaning, accidental clipping, off-screen elements');
+    expect(guidance).toContain('Keep objects inside the frame and away from important text; avoid overlaps, clipping');
     expect(guidance).toContain('Review representative frames at the start, middle and end of every scene with preview_frames');
+    expect(guidance).toContain('a still image with only pan/zoom is not a substitute');
   });
 
   it('ties requested voice-over and subtitles to real audio timing', () => {
