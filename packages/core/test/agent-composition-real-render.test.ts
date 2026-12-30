@@ -95,7 +95,7 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
       payload: {
         title: 'Agent generated motion sample',
         generate: true,
-        brief: { goal: 'Show voice and subtitles staying synchronized', message: 'Explain subtitle synchronization in three visual stages: voice waveform, spoken caption, then aligned audio and subtitle timelines.', formats: ['test-wide'], durationSec: 2.1, assets: [], notes: '' },
+        brief: { goal: 'Show voice and subtitles staying synchronized', message: 'Explain subtitle synchronization in three visual stages: voice waveform, spoken caption, then aligned audio and subtitle timelines.', formats: ['test-wide'], durationSec: 3, assets: [], notes: '' },
       },
     });
     expect(created.statusCode, created.body).toBe(201);
@@ -148,7 +148,7 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
 
     const output = join(vdir, 'test-wide.mp4');
     expect(existsSync(output)).toBe(true);
-    expect(await countVideoFrames(tools.ffmpeg!, output)).toMatchObject({ frames: 63, width: 640, height: 360 });
+    expect(await countVideoFrames(tools.ffmpeg!, output)).toMatchObject({ frames: 90, width: 640, height: 360 });
     // The final MP4 must carry the generated voice track, not merely an audio clip in composition.json.
     expect(() => execFileSync(tools.ffmpeg!.path, ['-v', 'error', '-i', output, '-map', '0:a:0', '-f', 'null', '-'], { stdio: 'pipe' })).not.toThrow();
     // A valid MP4 can still be a useless solid-colour render. Sample the actual encoded frames and
