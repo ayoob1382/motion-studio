@@ -156,7 +156,7 @@ rl.once('line', async (line) => {
           mkdirSync(join(dir, 'assets'), { recursive: true });
           const voice = join(dir, 'assets', 'voice.mp3');
           // Reuse a bundled, playable speech sample (not a generated sine tone) for the audio→composition→MP4 test.
-          copyFileSync(new URL('../../../../site/compositions/launch-16x9/assets/audio/vo-09.mp3', import.meta.url), voice);
+          copyFileSync(process.env.FAKE_CLAUDE_VOICE_FILE ?? new URL('../../../../site/compositions/launch-16x9/assets/audio/vo-09.mp3', import.meta.url), voice);
           storyComposition.tracks.push(
             { id: 'voice-track', kind: 'audio', clips: [{ id: 'voice-over', type: 'audio', src: 'assets/voice.mp3', start: 0, duration: 2.09, role: 'voice', script: 'Subtitles stay in sync with the voice.' }] },
             { id: 'subtitles', kind: 'subtitles', clips: [{ id: 'spoken-lines', type: 'subtitles', start: 0, duration, props: { fontSize: 20, fontWeight: 700, color: '#ffffff', align: 'center', position: 'bottom', margin: 18, maxWidth: 0.9, background: '#101827dd', boxPadding: 8, boxRadius: 6, entrance: 'fade', entranceSec: 0.12 } }] },
