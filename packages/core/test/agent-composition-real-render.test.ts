@@ -12,18 +12,24 @@ import { tmpdir } from 'node:os';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FormatPreset, JobSummary } from '@motion-studio/shared';
+import type { Transcriber } from '../src/analysis/video-analysis.ts';
+import type { BridgeContext } from '../src/bridge/bridge.ts';
+import type { CreativeRef, TurnSettledHook } from '../src/creatives/creative-turns.ts';
+import { JobQueue } from '../src/jobs/job-queue.ts';
 import { AppConfigStore } from '../src/app-config.ts';
 import { ClaudeCodeRunner } from '../src/agent/claude-code-runner.ts';
 import { CreativeStore } from '../src/creatives/creative-store.ts';
 import { Git } from '../src/git.ts';
 import { createFfmpegTools } from '../src/media/media-tools.ts';
 import { ChromeProvider } from '../src/render/chromium-provider.ts';
-import { countVideoFrames } from '../src/render/encode.ts';
+import { countVideoFrames, findFfmpeg } from '../src/render/encode.ts';
 import { createRenderEngine } from '../src/render/renderer.ts';
 import { buildTestCore } from './helpers/core-app.ts';
 import { renderTools, buildRuntime } from './helpers/render-env.ts';
 import { testDownloads } from './helpers/downloads.ts';
-import { writeSubtitleSet } from '../src/subtitles/store.ts';
+import { readSubtitleSet } from '../src/subtitles/store.ts';
+import { SUBTITLES_LANE, SubtitlesService } from '../src/subtitles/subtitles-job.ts';
+import { subtitlesTools } from '../src/subtitles/subtitles-tools.ts';
 import { ApprovalBroker } from '../src/approvals/broker.ts';
 import { providerTools } from '../src/bridge/provider-tools.ts';
 import { MemoryVault } from '../src/secrets/vault.ts';
@@ -139,24 +145,70 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
     expect(new Set(clips.filter((clip) => clip.type === 'text').map((clip) => clip.scene)).size).toBe(3);
     expect(clips.filter((clip) => clip.animations?.length).length).toBeGreaterThan(3);
 
-    const subtitles = {
-      $schema: 'motion-studio/subtitles@1' as const,
-      lang: 'en' as const,
-      origin: 'speech' as const,
-      transcript: null,
-      detected: 'en',
-      timing: { version: 1, format: 'test-wide', fingerprint: '0'.repeat(64) },
-      cues: [
-        { id: 'voice-line', start: 0, end: 2090, text: 'Subtitles stay in sync with the voice.' },
-      ],
-    };
-    await writeSubtitleSet(store.dir(slug), subtitles);
+    // Exercise the actual agent tool lifecycle: the tool is requested during a creative turn,
+    // and transcription starts only when that turn settles successfully. No subtitle JSON is hand-written.
+    const queue = new JobQueue({ concurrency: 2, lanes: { [SUBTITLES_LANE]: 1 } });
+    const transcriber: Transcriber = {
+      plan: async () => ({ run: 'whisper' }),
+      settings: async () => ({ method: 'whisper' }),
+      prepareChoice: async () => ({}),
+      recheck: async () => { throw new Error('not asked'); },
+      transcribe: async () => ({
+        kind: 'whisper-small',
+        segments: [],
+        words: [
+          { from: 0.1, to: 0.35, text: 'Subtitles' },
+          { from: 0.4, to: 0.55, text: 'stay' },
+          { from: 0.6, to: 0.7, text: 'in' },
+          { from: 0.75, to: 1.0, text: 'sync' },
+          { from: 1.05, to: 1.25, text: 'with' },
+          { from: 1.3, to: 1.45, text: 'the' },
+          { from: 1.5, to: 1.9, text: 'voice.' },
+        ],
+        language: 'en',
+      }),
+    } as unknown as Transcriber;
+    const subtitleService = new SubtitlesService({
+      queue, transcriber, ffmpeg: () => findFfmpeg(), media: NoMediaTools,
+      turns: { noteFromTurn: async () => {} }, commits: { touch: () => {} },
+      broadcast: () => {}, presets: async () => [PRESET],
+    });
+    let settle!: TurnSettledHook;
+    const turnRef: CreativeRef = { root: ws, projectSlug: 'acme', projectDir, creativeSlug: slug };
+    const agentSubtitleTools = subtitlesTools({
+      subtitles: subtitleService,
+      translate: { start: async () => { throw new Error('translation is not part of this test'); } },
+      turns: {
+        onTurnSettled: (fn) => { settle = fn; },
+        noteFromTurn: async () => {},
+        setSubtitlesDrawn: async () => {},
+        start: async () => ({ id: 'unused-style-turn' }) as JobSummary,
+        memberOf: async () => null,
+        queueWaiting: async () => null,
+      },
+      commits: { touch: () => {} }, broadcast: () => {},
+    });
+    const bridgeContext = {
+      jobId: 'agent-subtitle-turn', kind: 'creative', projectSlug: 'acme', projectDir, creativeSlug: slug,
+      sandboxed: false, autoApproveAtStart: false, emit: () => {}, signal: new AbortController().signal,
+      appScope: { root: ws, projectSlug: 'acme', projectDir, creativeSlug: slug, version: 1 },
+    } as unknown as BridgeContext;
+    expect(await agentSubtitleTools.start_subtitles(bridgeContext, { drawn: false, lang: 'en' })).toEqual({ started: true, when: 'after-turn' });
+    await settle(turnRef, 'agent-subtitle-turn', { state: 'succeeded', savedVersion: 1, stopped: false });
+    const subtitleSet = await vi.waitFor(async () => {
+      const result = await readSubtitleSet(store.dir(slug), 'en');
+      expect(result).not.toBeNull();
+      return result!;
+    }, { timeout: 30_000 });
+    await queue.whenIdle();
+    const subtitles = subtitleSet.set;
+    expect(subtitles.origin).toBe('speech');
+    expect(subtitles.cues.length).toBeGreaterThan(0);
+    expect(subtitles.cues.map((cue) => cue.text).join(' ')).toContain('Subtitles');
     const subtitleTrack = (composition.tracks as Array<{ kind: string; clips: TestClip[] }>).find((track) => track.kind === 'subtitles');
     expect(subtitleTrack?.clips.some((clip) => clip.type === 'subtitles')).toBe(true);
     const voiceTrack = (composition.tracks as Array<{ kind: string; clips: Array<TestClip & { src?: string }> }>).find((track) => track.kind === 'audio');
     expect(voiceTrack?.clips.some((clip) => clip.type === 'audio' && clip.src === 'assets/voice.mp3')).toBe(true);
-    expect(subtitles.cues).toHaveLength(1);
-    expect(subtitles.cues[0]?.text).toBe('Subtitles stay in sync with the voice.');
 
     const renderRequest = await app.inject({
       method: 'POST',
