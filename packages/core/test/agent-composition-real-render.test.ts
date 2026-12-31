@@ -207,6 +207,10 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
     expect(subtitles.origin).toBe('speech');
     expect(subtitles.cues.length).toBeGreaterThan(0);
     expect(subtitles.cues.map((cue: SubtitleCue) => cue.text).join(' ')).toContain('Subtitles');
+    // Every generated cue must stay inside the real voice clip's interval (0–2.09 s).
+    expect(subtitles.cues.every((cue: SubtitleCue) => cue.start >= 0 && cue.end <= 2090)).toBe(true);
+    expect(Math.min(...subtitles.cues.map((cue: SubtitleCue) => cue.start))).toBe(100);
+    expect(Math.max(...subtitles.cues.map((cue: SubtitleCue) => cue.end))).toBeLessThanOrEqual(2090);
     const subtitleTrack = (composition.tracks as Array<{ kind: string; clips: TestClip[] }>).find((track) => track.kind === 'subtitles');
     expect(subtitleTrack?.clips.some((clip) => clip.type === 'subtitles')).toBe(true);
     const voiceTrack = (composition.tracks as Array<{ kind: string; clips: Array<TestClip & { src?: string }> }>).find((track) => track.kind === 'audio');
