@@ -22,5 +22,7 @@ describe('composition prompt: visual storytelling', () => {
     const guidance = VIDEO_STORYTELLING_SECTION.join('\n');
     expect(guidance).toContain('Do not invent a voice clip or claim synchronization without a real audio asset');
     expect(guidance).toContain('keep subtitle cues aligned to the voice timing');
+    expect(guidance).toContain('record its actual start/end interval from the voice clip');
+    expect(guidance).toContain('Do not divide one short sentence into several unrelated scenes merely to fill the duration');
   });
 });
