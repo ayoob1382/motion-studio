@@ -141,7 +141,9 @@ describe.skipIf(!tools.ok)('agent composition to real MP4', { timeout: 900_000 }
     const clips: TestClip[] = (composition.tracks as Array<{ clips: TestClip[] }>).flatMap((track) => track.clips);
     expect(clips.some((clip) => clip.type === 'shape')).toBe(true);
     const labels = clips.filter((clip) => clip.type === 'text').map((clip) => clip.props?.text);
-    expect(labels).toEqual(expect.arrayContaining(['1. VOICE', '2. CAPTION', '3. SYNC', 'Subtitles stay in sync with the voice.']));
+    expect(labels).toEqual(expect.arrayContaining(['1. VOICE', '2. CAPTION', '3. SYNC', 'LIVE CAPTION']));
+    // Spoken words are rendered by the subtitle track below; do not duplicate the full sentence as decorative text.
+    expect(labels).not.toContain(speechText);
     expect(new Set(clips.filter((clip) => clip.type === 'text').map((clip) => clip.scene)).size).toBe(3);
     expect(clips.filter((clip) => clip.animations?.length).length).toBeGreaterThan(3);
 
