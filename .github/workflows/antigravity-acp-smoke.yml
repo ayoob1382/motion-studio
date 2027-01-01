@@ -92,7 +92,9 @@ jobs:
               if (message.id !== 1) continue;
               if (message.error) return finish(false, 'ACP initialize returned an error: ' + JSON.stringify(message.error));
               if (message.result?.protocolVersion !== 1) return finish(false, 'ACP server did not negotiate protocol version 1: ' + JSON.stringify(message.result));
-              finish(true, 'Antigravity ACP v1 initialize succeeded; no Google account or model turn was used.');
+              if (message.result?.agentInfo?.name !== 'Antigravity ACP Server') return finish(false, 'Unexpected Antigravity agent identity: ' + JSON.stringify(message.result?.agentInfo));
+              if (!message.result?.authMethods?.some(method => method.id === 'oauth-personal')) return finish(false, 'Personal Google OAuth was not advertised: ' + JSON.stringify(message.result?.authMethods));
+              finish(true, 'Antigravity ACP v1 ' + message.result.agentInfo.version + ' initialized and advertised personal Google OAuth; no account or model turn was used.');
             }
           });
           child.on('error', error => finish(false, 'Could not start agy: ' + error.message));
