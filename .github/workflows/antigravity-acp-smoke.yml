@@ -1,0 +1,108 @@
+name: Antigravity ACP compatibility smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  antigravity-acp:
+    name: Antigravity CLI install and ACP handshake
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Install official Antigravity CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://antigravity.google/cli/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Verify CLI and per-session settings flag
+        shell: bash
+        run: |
+          set -euo pipefail
+          agy --version
+          agy acp --help
+          settings="$(mktemp)"
+          trap 'rm -f "$settings"' EXIT
+          chmod 600 "$settings"
+          cat > "$settings" <<'JSON'
+          {
+            "enableTerminalSandbox": true,
+            "toolPermission": "proceed-in-sandbox",
+            "permissions": {
+              "allow": ["mcp(studio/report_progress)"],
+              "ask": [],
+              "deny": ["command(*)", "read_file(*)", "write_file(*)"]
+            }
+          }
+          JSON
+          agy --settings "$settings" acp --help
+
+      - name: Verify ACP v1 initialize handshake without account credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          settings="$(mktemp)"
+          trap 'rm -f "$settings"' EXIT
+          chmod 600 "$settings"
+          printf '%s\n' '{"enableTerminalSandbox":true,"toolPermission":"proceed-in-sandbox","permissions":{"allow":["mcp(studio/report_progress)"],"ask":[],"deny":["command(*)","read_file(*)","write_file(*)"]}}' > "$settings"
+          node --input-type=module <<'NODE'
+          import { spawn } from 'node:child_process';
+          import { once } from 'node:events';
+
+          const child = spawn('agy', ['--settings', process.env.SETTINGS_FILE ?? process.argv[1] ?? '', 'acp', '--sandbox'], {
+            stdio: ['pipe', 'pipe', 'pipe'],
+          });
+          let stdout = '';
+          let stderr = '';
+          let settled = false;
+          const finish = (ok, message) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            child.kill('SIGTERM');
+            if (!ok) {
+              process.stderr.write(message + '\\n' + stderr);
+              process.exitCode = 1;
+            } else {
+              process.stdout.write(message + '\\n');
+            }
+          };
+          const timer = setTimeout(() => finish(false, 'Timed out waiting for Antigravity ACP initialize response.'), 15000);
+          child.stderr.setEncoding('utf8');
+          child.stderr.on('data', chunk => { stderr += chunk; });
+          child.stdout.setEncoding('utf8');
+          child.stdout.on('data', chunk => {
+            stdout += chunk;
+            const lines = stdout.split(/\\r?\\n/);
+            stdout = lines.pop() ?? '';
+            for (const line of lines) {
+              if (!line.trim()) continue;
+              let message;
+              try { message = JSON.parse(line); } catch { continue; }
+              if (message.id !== 1) continue;
+              if (message.error) return finish(false, 'ACP initialize returned an error: ' + JSON.stringify(message.error));
+              if (message.result?.protocolVersion !== 1) return finish(false, 'ACP server did not negotiate protocol version 1: ' + JSON.stringify(message.result));
+              finish(true, 'Antigravity ACP v1 initialize succeeded; no Google account or model turn was used.');
+            }
+          });
+          child.on('error', error => finish(false, 'Could not start agy: ' + error.message));
+          child.on('exit', (code, signal) => {
+            if (!settled) finish(false, `agy exited before ACP initialize completed (code=${code}, signal=${signal}).`);
+          });
+          child.stdin.write(JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'initialize',
+            params: {
+              protocolVersion: 1,
+              clientInfo: { name: 'motion-studio-smoke', version: '0.0.0' },
+              clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }
+            }
+          }) + '\\n');
+          NODE
+        env:
+          SETTINGS_FILE: ${{ runner.temp }}/antigravity-settings.json
