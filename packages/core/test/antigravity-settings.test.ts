@@ -4,6 +4,7 @@ import { buildAntigravityStudioSettings } from '../src/agent/antigravity-setting
 describe('buildAntigravityStudioSettings', () => {
   it('allows exact Studio MCP tools and denies terminal and browser actions', () => {
     expect(buildAntigravityStudioSettings(['render_version', 'validate_composition', 'report_progress'])).toEqual({
+      agentMode: '',
       enableTerminalSandbox: true,
       toolPermission: 'request-review',
       permissions: {
