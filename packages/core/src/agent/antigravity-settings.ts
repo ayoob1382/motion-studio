@@ -28,9 +28,10 @@ const DENY_NATIVE = [
 /**
  * Build a least-privilege settings override for one launcher-scoped Studio MCP server.
  *
- * Unlisted MCP tools remain in Antigravity's default Ask state; the ACP client must
- * cancel every permission request it cannot independently identify and authorize.
- * This settings object does not constrain the CLI process's own provider API egress.
+ * Unlisted MCP tools are not granted here, but ACP permission callbacks and CLI rules
+ * are defense in depth only: some ACP versions have reported executing MCP/built-in
+ * tools without a permission request. The Studio server's allowlist and ApprovalBroker
+ * remain authoritative. This object does not constrain provider API egress.
  */
 export function buildAntigravityStudioSettings(tools: readonly string[]): AntigravitySessionSettings {
   if (!Array.isArray(tools) || tools.length === 0) {
