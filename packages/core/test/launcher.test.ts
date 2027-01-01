@@ -1032,12 +1032,13 @@ describe('nested agent configuration (decision 2066, point 3)', () => {
         cancel: () => {},
       }),
     };
-    const run = await testLauncher(runner).start({
+    const launcher = testLauncher(runner);
+    const run = await launcher.start({
       kind: 'creative', jobId: 'antigravity-hooks-after', projectSlug: 'acme', projectDir: dir,
       creativeSlug: 'c1', request: { prompt: 'x' }, onEvent: () => {},
     });
     await expect(run.done).rejects.toThrow(t().jobs.nestedAgentConfigAdded({ list: '.agents' }));
-    expect(await testLauncher(runner).integrity.isQuarantined(dir)).toBe(true);
+    expect(await launcher.integrity.isQuarantined(dir)).toBe(true);
   });
 
   it('the video-analysis cwd never holds agent config when the run starts', async () => {
