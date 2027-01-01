@@ -52,6 +52,7 @@ jobs:
           set -euo pipefail
           settings="$SETTINGS_FILE"
           trap 'rm -f "$settings"' EXIT
+          : > "$settings"
           chmod 600 "$settings"
           printf '%s\n' '{"enableTerminalSandbox":true,"toolPermission":"proceed-in-sandbox","permissions":{"allow":["mcp(studio/report_progress)"],"ask":[],"deny":["command(*)","read_file(*)","write_file(*)"]}}' > "$settings"
           node --input-type=module <<'NODE'
