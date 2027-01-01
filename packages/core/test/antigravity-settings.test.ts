@@ -11,8 +11,6 @@ describe('buildAntigravityMcpOnlySettings', () => {
         ask: [],
         deny: [
           'command(*)',
-          'read_file(*)',
-          'write_file(*)',
           'read_url(*)',
           'execute_url(*)',
           'download_url(*)',
