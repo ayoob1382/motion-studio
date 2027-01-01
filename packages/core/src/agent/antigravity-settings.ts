@@ -1,9 +1,9 @@
 /**
  * Per-session Antigravity CLI policy for the restricted Motion Studio MCP-only mode.
  *
- * The ACP client deliberately advertises no native filesystem or terminal capability.
- * Composition editing and rendering are performed through Motion Studio's authenticated
- * studio MCP tools, which independently enforce the launcher-generated job allowlist.
+ * File access remains host-mediated through ACP fs/read_text_file and fs/write_text_file,
+ * enforced by AcpFilesystemProxy. The terminal and browser capabilities are denied; rendering
+ * and composition validation are performed through the launcher-scoped Studio MCP tools.
  */
 export interface AntigravitySessionSettings {
   enableTerminalSandbox: true;
@@ -18,8 +18,6 @@ export interface AntigravitySessionSettings {
 const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/;
 const DENY_NATIVE = [
   'command(*)',
-  'read_file(*)',
-  'write_file(*)',
   'read_url(*)',
   'execute_url(*)',
   'download_url(*)',
