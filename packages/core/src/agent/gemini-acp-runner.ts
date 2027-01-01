@@ -3,6 +3,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { AcpConnection, type AcpNotification, type AcpRequest } from './acp-connection.ts';
 import { AcpFilesystemProxy } from './acp-filesystem.ts';
+import { decideAcpMcpPermission } from './acp-permissions.ts';
 import type { AgentRun, AgentRunner, AgentTurnRequest } from './runner.ts';
 import type { AgentEvent } from '@motion-studio/shared';
 
@@ -209,21 +210,8 @@ export class GeminiAcpRunner implements AgentRunner {
         // ACP metadata is the only accepted identity source. Never infer a tool from its display title.
         // The studio MCP server independently enforces this same launcher-generated allowlist and routes
         // sensitive operations through Motion Studio's bridge/ApprovalBroker.
-        const params = request.params && typeof request.params === 'object' ? request.params as Record<string, unknown> : {};
-        if (params.sessionId !== sessionId) return { outcome: { outcome: 'cancelled' } };
-        const call = params.toolCall && typeof params.toolCall === 'object' ? params.toolCall as Record<string, unknown> : {};
-        const meta = call._meta && typeof call._meta === 'object' ? call._meta as Record<string, unknown> : {};
-        const gemini = meta['gemini-cli'] && typeof meta['gemini-cli'] === 'object' ? meta['gemini-cli'] as Record<string, unknown> : {};
-        const mcp = gemini.mcp && typeof gemini.mcp === 'object' ? gemini.mcp as Record<string, unknown> : {};
-        const serverName = mcp.server_name;
-        const toolName = mcp.tool_name;
-        const studio = mcpServers.find((server) => server.name === 'studio');
-        const options = Array.isArray(params.options) ? params.options as Array<Record<string, unknown>> : [];
-        const allow = options.find((option) => option.kind === 'allow_once' && typeof option.optionId === 'string' && option.optionId.length > 0);
-        if (serverName === 'studio' && typeof toolName === 'string' && studio?.tools.has(toolName) && allow) {
-          return { outcome: { outcome: 'selected', optionId: allow.optionId } };
-        }
-        return { outcome: { outcome: 'cancelled' } };
+        const allowed = new Map(mcpServers.map((server) => [server.name, server.tools] as const));
+        return decideAcpMcpPermission(request, sessionId ?? '', allowed, 'gemini');
       }
       throw new Error(`Unsupported ACP client request: ${request.method}`);
     };
