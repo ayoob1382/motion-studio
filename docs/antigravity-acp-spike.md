@@ -67,6 +67,34 @@ Before a live runner can be enabled, the project needs a pinned Antigravity CLI 
 4. Implement a provider-neutral ACP transport adapter only after the network-isolation contract can be enforced.
 5. Run an authenticated, user-authorized real agent turn and produce a real Motion Studio MP4. Inspect the video against narration alignment, semantic relevance, animation correctness, and scene transitions.
 
+
+## Additional CLI facts verified from current Google documentation
+
+- The CLI supports a per-process settings override: `agy --settings <path-to-json> acp --sandbox`. The override is not saved to the user's global settings. The current smoke now pins the observed CLI version to `1.6.7` and exercises this settings-file path during the ACP handshake.
+- `agentMode: ""` selects the documented default / Request Review mode; `toolPermission: "request-review"` asks before MCP tools unless an exact allow rule covers them. Permission precedence is Deny > Ask > Allow.
+- MCP permission rules support exact `mcp(server/tool)` entries. The MCP configuration format also supports an `enabledTools` allowlist, but passing this through the ACP `session/new` schema has not yet been verified.
+- A local interactive `agy` sign-in is reused by `agy acp`; without cached credentials the ACP client must support the authentication flow. GitHub CI deliberately does not attempt to sign into a user account.
+- Antigravity's lazy MCP loader reads schemas and invokes `call_mcp_tool` with `ServerName`, `ToolName`, and `Arguments`. The new `acp-permissions.ts` helper has unit-tested support for this shape as well as Gemini's provider metadata, but it is not yet wired into an Antigravity runner and has not been verified against a live authenticated tool call.
+
+References:
+- [Antigravity CLI settings and flags](https://antigravity.google/docs/cli/reference/)
+- [Antigravity permission rules](https://antigravity.google/docs/permissions/)
+- [Antigravity MCP configuration and lazy loading](https://antigravity.google/docs/mcp/)
+- [Antigravity ACP authentication and session behavior](https://antigravity.google/docs/ide/extensions/acp/)
+- [Antigravity ACP issue #1450: MCP calls missing permission requests in a reported CLI version](https://github.com/google-antigravity/antigravity-cli/issues/1450)
+
+## Provider egress endpoint research
+
+Google now publishes a network allowlist for Antigravity. For personal consumer accounts, its documentation identifies `daily-cloudcode-pa.googleapis.com` and `aicode.googleapis.com` as consumer endpoints; it also identifies global client/discovery services such as `cloudcode-pa.googleapis.com`, plus Google sign-in hosts. Enterprise and Workspace deployments use additional, different orchestration endpoints.
+
+This is useful evidence for a first endpoint inventory, not yet an approved proxy allowlist:
+- The docs are written for corporate firewall allowlisting, not as a minimal process-specific egress contract.
+- They do not prove which endpoints the exact pinned CLI build contacts for every login/model/image/quota path.
+- DNS resolution, private-address rejection, redirects, TLS CONNECT behavior, and the proxy's inability to become an open relay still require implementation and adversarial tests.
+- Do not copy the full corporate endpoint table into a production allowlist. Capture the pinned CLI's actual destinations and approve only the minimum required set for the selected personal-account flow.
+
+Reference: [Google Antigravity networking and endpoints](https://antigravity.google/docs/business/networking/).
+
 ## Explicit non-goals
 
 - Do not replace Claude Code as the default runner.
