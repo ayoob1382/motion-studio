@@ -2,12 +2,12 @@ import { lstat, opendir, readdir, rename } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 
 /**
- * Decision 2066, point 3: the names Claude Code reads as its own configuration or instructions. At the project root they are
- * the protected files of the launcher and the tripwire (decisions log 141); anywhere below it they are neutralized before a
- * run (a nested `.claude` loads its hooks when it is the run's working folder, a nested `CLAUDE.md` is read as instructions
- * when the agent works in its folder) and a new one after a run is a tamper.
+ * Decision 2066, point 3: agent configuration and instruction entries that could alter a run. At the project root, Claude
+ * configuration is protected by the launcher and tripwire; Antigravity's `.agents` directory is also neutralized because
+ * ACP sessions can execute workspace hooks before an ordinary permission request. Anywhere below the root, matching
+ * entries are neutralized before a run and a new one after a run is a tamper.
  */
-export const NESTED_AGENT_NAMES = ['CLAUDE.md', 'CLAUDE.local.md', '.claude', '.mcp.json'] as const;
+export const NESTED_AGENT_NAMES = ['CLAUDE.md', 'CLAUDE.local.md', '.claude', '.mcp.json', '.agents'] as const;
 const LOWER = new Set(NESTED_AGENT_NAMES.map((n) => n.toLowerCase()));
 /** Any letter case: a case-insensitive volume (macOS, Windows) opens `claude.md` for `CLAUDE.md`. */
 export const isAgentConfigName = (name: string): boolean => LOWER.has(name.toLowerCase());
@@ -59,7 +59,7 @@ export async function findNestedAgentConfig(projectDir: string, opts: { limit?: 
         if (++seen > limit) { out.truncated = true; return; }
         if (isAgentConfigName(e.name)) {
           const path = join(dir, e.name);
-          if (!root && !(e.name === '.claude' && dirname(dir) === framesRoot && await onlyFolders(path))) out.push(path);
+          if ((!root || e.name === '.agents') && !(e.name === '.claude' && dirname(dir) === framesRoot && await onlyFolders(path))) out.push(path);
           continue;
         }
         if (e.isDirectory() && !(root && e.name === '.git')) await walk(join(dir, e.name), false);
