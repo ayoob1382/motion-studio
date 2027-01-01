@@ -76,7 +76,7 @@ jobs:
               process.stdout.write(message + '\n');
             }
           };
-          const timer = setTimeout(() => finish(false, 'Timed out waiting for Antigravity ACP initialize response.'), 15000);
+          const timer = setTimeout(() => finish(false, 'Timed out waiting for Antigravity ACP initialize response. stdout=' + stdout), 15000);
           child.stderr.setEncoding('utf8');
           child.stderr.on('data', chunk => { stderr += chunk; });
           child.stdout.setEncoding('utf8');
@@ -84,7 +84,8 @@ jobs:
             stdout += chunk;
             const lines = stdout.split(/\\r?\n/);
             stdout = lines.pop() ?? '';
-            for (const line of lines) {
+            for (const rawLine of lines) {
+              const line = rawLine.replace(/\r$/, '');
               if (!line.trim()) continue;
               let message;
               try { message = JSON.parse(line); } catch { continue; }
