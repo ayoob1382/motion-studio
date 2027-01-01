@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildAntigravityStudioSettings } from '../src/agent/antigravity-settings.ts';
 
 describe('buildAntigravityStudioSettings', () => {
-  it('allows only exact Studio MCP tools and denies native host capabilities', () => {
+  it('allows exact Studio MCP tools and denies terminal and browser actions', () => {
     expect(buildAntigravityStudioSettings(['render_version', 'validate_composition', 'report_progress'])).toEqual({
       enableTerminalSandbox: true,
       toolPermission: 'request-review',
