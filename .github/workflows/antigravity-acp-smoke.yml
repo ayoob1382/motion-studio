@@ -2,6 +2,11 @@ name: Antigravity ACP compatibility smoke
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - farachi/agent-backend-abstraction
+    paths:
+      - .github/workflows/antigravity-acp-smoke.yml
 
 permissions:
   contents: read
