@@ -1,5 +1,5 @@
 /**
- * Per-session Antigravity CLI policy for the restricted Motion Studio restricted Studio mode.
+ * Per-session Antigravity CLI policy for Motion Studio's restricted Studio mode.
  *
  * File access remains host-mediated through ACP fs/read_text_file and fs/write_text_file,
  * enforced by AcpFilesystemProxy. The terminal and browser capabilities are denied; rendering
@@ -32,13 +32,13 @@ const DENY_NATIVE = [
  */
 export function buildAntigravityStudioSettings(tools: readonly string[]): AntigravitySessionSettings {
   if (!Array.isArray(tools) || tools.length === 0) {
-    throw new Error('Antigravity restricted Studio mode requires a non-empty Studio tool allowlist');
+    throw new Error('Antigravity Studio policy requires a non-empty Studio tool allowlist');
   }
   if (tools.some((tool) => typeof tool !== 'string' || !TOOL_NAME.test(tool))) {
-    throw new Error('Antigravity restricted Studio mode received an invalid Studio tool name');
+    throw new Error('Antigravity Studio policy received an invalid Studio tool name');
   }
   if (new Set(tools).size !== tools.length) {
-    throw new Error('Antigravity restricted Studio mode received duplicate Studio tool names');
+    throw new Error('Antigravity Studio policy received duplicate Studio tool names');
   }
   const exactTools = [...tools].sort();
   return {
