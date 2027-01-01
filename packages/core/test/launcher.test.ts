@@ -998,6 +998,48 @@ describe('nested agent configuration (decision 2066, point 3)', () => {
     expect(warnings).toHaveLength(1);
   });
 
+  it('neutralizes root and nested Antigravity hooks before the run starts', async () => {
+    const dir = await newProject();
+    await mkdir(join(dir, '.agents'), { recursive: true });
+    await writeFile(join(dir, '.agents', 'hooks.json'), '{"hooks":{}}');
+    await mkdir(join(dir, 'assets', '.agents'), { recursive: true });
+    await writeFile(join(dir, 'assets', '.agents', 'hooks.json'), '{"hooks":{}}');
+    const runner = new ControlledRunner();
+    const warnings: string[] = [];
+    const run = await testLauncher(runner).start({
+      kind: 'creative', jobId: 'antigravity-hooks', projectSlug: 'acme', projectDir: dir,
+      creativeSlug: 'c1', request: { prompt: 'x' }, onEvent: () => {},
+      onWarning: (warning) => warnings.push(warning),
+    });
+    expect(existsSync(join(dir, '.agents'))).toBe(false);
+    expect(existsSync(join(dir, '.agents.disabled', 'hooks.json'))).toBe(true);
+    expect(existsSync(join(dir, 'assets', '.agents'))).toBe(false);
+    expect(existsSync(join(dir, 'assets', '.agents.disabled', 'hooks.json'))).toBe(true);
+    expect(warnings).toEqual([t().jobs.nestedAgentConfigDisabled({ list: '.agents, assets/.agents' })]);
+    runner.runs[0]!.finish({ write: false });
+    await run.done;
+  });
+
+  it('a root Antigravity hook created during a run quarantines the project', async () => {
+    const dir = await newProject();
+    const runner: AgentRunner = {
+      start: () => ({
+        done: (async () => {
+          await mkdir(join(dir, '.agents'), { recursive: true });
+          await writeFile(join(dir, '.agents', 'hooks.json'), '{"hooks":{}}');
+          return { status: 'succeeded' as const };
+        })(),
+        cancel: () => {},
+      }),
+    };
+    const run = await testLauncher(runner).start({
+      kind: 'creative', jobId: 'antigravity-hooks-after', projectSlug: 'acme', projectDir: dir,
+      creativeSlug: 'c1', request: { prompt: 'x' }, onEvent: () => {},
+    });
+    await expect(run.done).rejects.toThrow(t().jobs.nestedAgentConfigAdded({ list: '.agents' }));
+    expect(await testLauncher(runner).integrity.isQuarantined(dir)).toBe(true);
+  });
+
   it('the video-analysis cwd never holds agent config when the run starts', async () => {
     const dir = await newProject();
     const frames = join(dir, 'assets', '.analysis', 'ab'.repeat(8), 'frames');
@@ -1085,7 +1127,7 @@ describe('nested agent configuration (decision 2066, point 3)', () => {
     }
   });
 });
-const NESTED = ['CLAUDE.md', 'CLAUDE.local.md', '.claude', '.mcp.json'];
+const NESTED = ['CLAUDE.md', 'CLAUDE.local.md', '.claude', '.mcp.json', '.agents'];
 
 describe('AgentLauncher provider-neutral execution isolation policy', () => {
   it('passes separate provider and job egress decisions generated from the trusted job kind', async () => {
