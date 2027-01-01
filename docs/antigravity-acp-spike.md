@@ -33,6 +33,12 @@ Antigravity CLI issue #1449 reports that `agy acp` can execute a workspace's `.a
 
 The change uses the launcher's existing fail-closed scan/neutralization path. CI must pass before this protection is considered verified.
 
+## Global configuration risk
+
+The workspace scan is not sufficient by itself. Google's ACP documentation states that `agy acp` also loads global hooks from `~/.gemini/config/hooks.json`; the CLI also discovers global MCP configuration, plugins, rules, and skills under the user's Gemini configuration folders. Those files are outside the project tree and are not neutralized by the current launcher scan.
+
+A production runner must therefore use an isolated Antigravity configuration/home that contains only the credential material required for the signed-in account and no inherited global hooks, MCP servers, plugins, rules, or skills. The exact credential files and a supported way to isolate the CLI's config root have not yet been verified. Do not copy guessed credential paths, inherit the user's global config, or launch the agent until this is solved and tested.
+
 ## MCP permission caveat
 
 Antigravity CLI issues [#1450](https://github.com/google-antigravity/antigravity-cli/issues/1450) and [#2339](https://github.com/google-antigravity/antigravity-cli/issues/2339) report two relevant ACP permission failures:
