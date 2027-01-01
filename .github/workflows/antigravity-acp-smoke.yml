@@ -28,19 +28,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          agy --version
+          version="$(agy --version)"
+          echo "Antigravity CLI version: $version"
+          test "$version" = "1.6.7"
           agy acp --help
           settings="$(mktemp)"
           trap 'rm -f "$settings"' EXIT
           chmod 600 "$settings"
           cat > "$settings" <<'JSON'
           {
+            "agentMode": "",
             "enableTerminalSandbox": true,
-            "toolPermission": "proceed-in-sandbox",
+            "toolPermission": "request-review",
             "permissions": {
               "allow": ["mcp(studio/report_progress)"],
               "ask": [],
-              "deny": ["command(*)", "read_file(*)", "write_file(*)"]
+              "deny": ["command(*)", "read_url(*)", "execute_url(*)", "download_url(*)"]
             }
           }
           JSON
@@ -54,7 +57,7 @@ jobs:
           trap 'rm -f "$settings"' EXIT
           : > "$settings"
           chmod 600 "$settings"
-          printf '%s\n' '{"enableTerminalSandbox":true,"toolPermission":"proceed-in-sandbox","permissions":{"allow":["mcp(studio/report_progress)"],"ask":[],"deny":["command(*)","read_file(*)","write_file(*)"]}}' > "$settings"
+          printf '%s\n' '{"agentMode":"","enableTerminalSandbox":true,"toolPermission":"request-review","permissions":{"allow":["mcp(studio/report_progress)"],"ask":[],"deny":["command(*)","read_url(*)","execute_url(*)","download_url(*)"]}}' > "$settings"
           node --input-type=module <<'NODE'
           import { spawn } from 'node:child_process';
 
