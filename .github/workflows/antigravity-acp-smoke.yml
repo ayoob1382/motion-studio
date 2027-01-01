@@ -82,7 +82,7 @@ jobs:
           child.stdout.setEncoding('utf8');
           child.stdout.on('data', chunk => {
             stdout += chunk;
-            const lines = stdout.split(/\\r?\n/);
+            const lines = stdout.split('\n');
             stdout = lines.pop() ?? '';
             for (const rawLine of lines) {
               const line = rawLine.replace(/\r$/, '');
