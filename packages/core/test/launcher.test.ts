@@ -999,6 +999,7 @@ describe('nested agent configuration (decision 2066, point 3)', () => {
   });
 
   it('neutralizes root and nested Antigravity hooks before the run starts', async () => {
+    const { ControlledRunner } = await import('./helpers/controlled-runner.ts');
     const dir = await newProject();
     await mkdir(join(dir, '.agents'), { recursive: true });
     await writeFile(join(dir, '.agents', 'hooks.json'), '{"hooks":{}}');
@@ -1009,7 +1010,7 @@ describe('nested agent configuration (decision 2066, point 3)', () => {
     const run = await testLauncher(runner).start({
       kind: 'creative', jobId: 'antigravity-hooks', projectSlug: 'acme', projectDir: dir,
       creativeSlug: 'c1', request: { prompt: 'x' }, onEvent: () => {},
-      onWarning: (warning) => warnings.push(warning),
+      onWarning: (warning) => { warnings.push(warning); },
     });
     expect(existsSync(join(dir, '.agents'))).toBe(false);
     expect(existsSync(join(dir, '.agents.disabled', 'hooks.json'))).toBe(true);
