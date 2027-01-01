@@ -93,7 +93,7 @@ export const subtitlesJobKey = (root: string, projectSlug: string, creativeSlug:
 export const ISO639_2: Record<LocaleTag, string> = {
   en: 'eng', it: 'ita', fr: 'fra', de: 'deu', es: 'spa', pt: 'por', nl: 'nld', sv: 'swe', da: 'dan', nb: 'nob', fi: 'fin', pl: 'pol',
   cs: 'ces', hu: 'hun', ro: 'ron', ca: 'cat', el: 'ell', ru: 'rus', uk: 'ukr', tr: 'tur', id: 'ind', vi: 'vie',
-  'zh-Hans': 'zho', 'zh-Hant': 'zho', ja: 'jpn', ko: 'kor', hi: 'hin', th: 'tha',
+  'zh-Hans': 'zho', 'zh-Hant': 'zho', ja: 'jpn', ko: 'kor', hi: 'hin', th: 'tha', fa: 'fas',
 };
 
 /**

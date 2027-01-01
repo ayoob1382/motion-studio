@@ -5,7 +5,11 @@ Motion Studio does not talk to an agent directly: it goes through a neutral cont
 ## AgentRunner (`packages/core/src/agent/runner.ts`)
 
 ```ts
-interface AgentRunner { start(req: AgentTurnRequest, onEvent: (e: AgentEvent) => void): AgentRun }
+interface AgentRunner {
+  accountLease?: 'claude' | 'none';
+  liveControl?: 'claude-versioned' | 'none';
+  start(req: AgentTurnRequest, onEvent: (e: AgentEvent) => void): AgentRun;
+}
 interface AgentRun {
   done: Promise<AgentRunResult>; cancel(): void; killGroup?(): void;
   send?(msg: { text: string; clientId: string }): Promise<'written' | 'closed'>;      // Phase 13
@@ -70,3 +74,18 @@ The principle is that nothing outside `agent/` knows which agent is behind it. A
 - add a test with a fake executable, like `packages/core/test/fixtures/fake-claude.mjs`, and a check in the Doctor (`doctor.ts`).
 
 There is no backend choice in Settings yet: `startServer` creates `ClaudeCodeRunner` directly, so a second backend also requires that wiring.
+
+
+## Gemini ACP experiment (not production-selectable)
+
+`GeminiAcpRunner` implements the ACP lifecycle and basic normalized event mapping. It can pass the private, launcher-generated `studio` MCP server to ACP v1, but accepts only that named stdio server and forwards its job-scoped tool allowlist and token-file path. It advertises no native filesystem or terminal client capabilities and rejects native permission requests. The runner still refuses Claude-specific sandbox settings and session forks. Provider account-lease separation is now implemented, but approval mapping, sandbox-policy parity, usage accounting for Gemini, and live Gemini integration tests remain incomplete. The platform must keep Claude Code as its default backend.
+
+
+### Provider-specific account leases
+
+`AgentRunner.accountLease` is optional. When it is `'none'`, `AgentLauncher` does not acquire the platform's Claude account lease, does not attach Claude account event observers, and does not attempt Claude account rotation for that run. The default (unset) preserves the existing Claude Code behavior. `GeminiAcpRunner` declares `'none'`: Gemini CLI authenticates through its own Google sign-in and must not be blocked by the workspace's Claude account pool. The launcher also strips Claude credential variables from this backend and disables Claude-version-based live controls, which Gemini ACP has not implemented. This is only provider-lifecycle separation; it does not yet make Gemini a selectable production backend or establish sandbox-policy parity.
+
+
+## Gemini ACP security status
+
+The experimental Gemini CLI adapter is a protocol implementation, not a production replacement. It currently refuses Claude-specific sandbox/settings and tool-rule requests because those controls are not enforced by Gemini ACP. Native filesystem and terminal permissions remain denied. Do not enable it for real project work until the host-enforced policy and ACP filesystem proxy satisfy the release gate in [Gemini ACP filesystem security](./gemini-acp-filesystem-security.md). The default Claude backend remains unchanged.

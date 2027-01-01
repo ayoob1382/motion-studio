@@ -180,6 +180,8 @@ export function drawSubtitles(el: HTMLElement, clip: SubtitlesClip, cue: Runtime
   if (rebuilt || !box) {
     box = el.ownerDocument.createElement('div');
     box.className = 'ms-subs-box';
+    // Subtitle cues may be RTL even when the composition's primary language is LTR.
+    box.dir = 'auto';
     if (ranges) {
       let at = 0;
       ranges.forEach(([s, e], i) => {

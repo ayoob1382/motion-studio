@@ -209,23 +209,27 @@ describe('BriefLanguages', () => {
     expect(next).toHaveBeenCalledWith({ primary: 'it', extra: extra.filter((x) => x !== 'fr') });
   });
 
-  it('lists the right-to-left languages disabled in the primary language list too', async () => {
+  it('lists unsupported right-to-left languages disabled in the primary language list too', async () => {
     render(<I18nProvider locale="en"><BriefLanguages value={undefined} onChange={() => {}} /></I18nProvider>);
     await userEvent.click(screen.getByRole('button', { name: /Original language/ }));
-    for (const name of ['Arabic', 'Hebrew', 'Persian', 'Urdu']) expect(screen.getByRole('option', { name: new RegExp('^' + name) }).getAttribute('aria-disabled')).toBe('true');
+    for (const name of ['Arabic', 'Hebrew', 'Urdu']) expect(screen.getByRole('option', { name: new RegExp('^' + name) }).getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('option', { name: /^Persian/ }).getAttribute('aria-disabled')).toBeNull();
   });
 
-  it('shows the right-to-left languages disabled, with the reason', async () => {
+  it('allows Persian and shows the reason for other unsupported right-to-left languages', async () => {
     const onChange = vi.fn();
     render(<I18nProvider locale="en"><BriefLanguages value={{ primary: 'en', extra: [] }} onChange={onChange} /></I18nProvider>);
     const group = screen.getByRole('group', { name: 'Languages to translate into' });
-    for (const name of ['Arabic', 'Hebrew', 'Persian', 'Urdu']) {
+    for (const name of ['Arabic', 'Hebrew', 'Urdu']) {
       const chip = within(group).getByRole('button', { name });
       expect(chip.getAttribute('aria-disabled')).toBe('true');
       expect(chip.getAttribute('title')).toMatch(/^Right-to-left languages are not supported yet/);
       await userEvent.click(chip);
     }
-    expect(onChange).not.toHaveBeenCalled();
+    const persian = within(group).getByRole('button', { name: 'Persian' });
+    expect(persian.getAttribute('aria-disabled')).toBeNull();
+    await userEvent.click(persian);
+    expect(onChange).toHaveBeenCalledWith({ primary: 'en', extra: ['fa'] });
     expect(screen.getAllByText(/Right-to-left languages are not supported yet/).length).toBeGreaterThan(0);
   });
 

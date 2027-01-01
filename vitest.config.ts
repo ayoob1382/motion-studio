@@ -7,6 +7,8 @@ const CHROME = '**/*.chrome.test.ts';
 
 export default defineConfig({
   test: {
+    // A Vitest workspace project may legitimately receive zero files in an individual CI shard.
+    passWithNoTests: true,
     // node:sqlite (platform module) prints an ExperimentalWarning; silence it for the test workers only (poolOptions are root-level).
     poolOptions: { forks: { execArgv: ['--disable-warning=ExperimentalWarning'] }, threads: { execArgv: ['--disable-warning=ExperimentalWarning'] } },
     // Builds the composition runtime's dist/ when missing or stale: the core serves it by default (test-support/build-runtime.ts).

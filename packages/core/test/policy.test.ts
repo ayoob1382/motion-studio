@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildAgentPolicy, sandboxPath, type PolicyInput } from '../src/agent/policy.ts';
+import { buildAgentFilesystemPolicy, buildAgentPolicy, sandboxPath, type PolicyInput } from '../src/agent/policy.ts';
 import { AGENT_ALLOWED_TOOLS, BRAND_ANALYSIS_TOOLS, DESCRIBE_TOOLS } from '../src/agent/runner.ts';
 
 const base: PolicyInput = {
@@ -343,5 +343,51 @@ describe('buildAgentPolicy serverDeny (server phase 4, Task 6)', () => {
     expect(p.disallowedTools.some((d) => d.includes('/projects/acme'))).toBe(false);
     // Without the sandbox (never on the server, but the rules do not depend on it) Read stays denied.
     expect(buildAgentPolicy({ ...input, sandbox: false }).disallowedTools).toContain('Read(//data/platform.sqlite)');
+  });
+});
+
+
+describe('buildAgentFilesystemPolicy', () => {
+  it('creates a conservative read/write perimeter and keeps sensitive paths denied', () => {
+    const policy = buildAgentFilesystemPolicy({
+      ...base,
+      projectDir: '/work/project',
+      projectRealDir: '/srv/work/project',
+      codebases: ['/linked/lib'],
+      protectedFiles: ['/work/project/.studio/settings.json'],
+      protectedDirs: ['/work/project/.studio'],
+      protectedGlobs: ['/work/project/creatives/*/activity.jsonl'],
+      sandboxGlobs: ['/work/project/creatives/*/activity.jsonl'],
+      serverDeny: { dirs: ['/srv/data'], files: ['/srv/secret.json'], toolDirs: ['/proc'] },
+    });
+    expect(policy.projectRoot).toBe('/srv/work/project');
+    expect(policy.readRoots).toEqual(expect.arrayContaining(['/work/project', '/srv/work/project', '/linked/lib']));
+    expect(policy.writeRoots).toEqual(expect.arrayContaining(['/work/project', '/srv/work/project']));
+    expect(policy.denyReadDirs).toEqual(expect.arrayContaining([
+      '/Users/me/.ssh', base.configDir, '/srv/data', '/proc',
+    ]));
+    expect(policy.denyReadFiles).toEqual(expect.arrayContaining([
+      '/Users/me/.netrc', '/srv/secret.json',
+    ]));
+    expect(policy.denyWriteDirs).toEqual(expect.arrayContaining(['/linked/lib', '/work/project/.studio']));
+    expect(policy.denyWriteFiles).toContain('/work/project/.studio/settings.json');
+    expect(policy.denyWriteGlobs).toEqual(['/work/project/creatives/*/activity.jsonl']);
+    expect(policy.allowNetwork).toBe(true);
+  });
+
+  it('keeps non-creative job kinds read-only and video analysis scoped to frames', () => {
+    const brand = buildAgentFilesystemPolicy({ ...base, kind: 'brand-analysis', projectDir: '/p', codebases: ['/lib'] });
+    expect(brand.writeRoots).toEqual([]);
+    expect(brand.readRoots).toEqual(['/p', '/lib']);
+    expect(brand.allowNetwork).toBe(false);
+
+    const video = buildAgentFilesystemPolicy({ ...base, kind: 'video-analysis', projectDir: '/p', codebases: ['/lib'], readDirs: ['/tmp/frames'] });
+    expect(video.readRoots).toEqual(['/tmp/frames']);
+    expect(video.writeRoots).toEqual([]);
+    expect(video.allowNetwork).toBe(false);
+
+    const subtitles = buildAgentFilesystemPolicy({ ...base, kind: 'subtitles-translate', projectDir: '/p', readDirs: ['/tmp/frames'] });
+    expect(subtitles.readRoots).toEqual([]);
+    expect(subtitles.writeRoots).toEqual([]);
   });
 });

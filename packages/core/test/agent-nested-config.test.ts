@@ -14,10 +14,11 @@ async function project() {
 }
 
 describe('findNestedAgentConfig (decision 2066, point 3)', () => {
-  it('names exactly CLAUDE.md, CLAUDE.local.md, .claude and .mcp.json', () => {
-    expect(NESTED_AGENT_NAMES).toEqual(['CLAUDE.md', 'CLAUDE.local.md', '.claude', '.mcp.json']);
+  it('names Claude and Antigravity configuration entries', () => {
+    expect(NESTED_AGENT_NAMES).toEqual(['CLAUDE.md', 'CLAUDE.local.md', '.claude', '.mcp.json', '.agents']);
     expect(isAgentConfigName('claude.MD')).toBe(true);
     expect(isAgentConfigName('CLAUDE.md.disabled')).toBe(false);
+    expect(isAgentConfigName('.AGENTS')).toBe(true);
   });
 
   it('lets through a .claude of folders only in a frames folder, and nothing else there or elsewhere', async () => {
@@ -35,9 +36,11 @@ describe('findNestedAgentConfig (decision 2066, point 3)', () => {
     ].sort());
   });
 
-  it('finds nested CLAUDE.md, .claude and .mcp.json, never the root ones', async () => {
+  it('finds nested agent config and root Antigravity hooks, but leaves root Claude config to protected-file logic', async () => {
     const dir = await project();
     for (const n of ['CLAUDE.md', 'CLAUDE.local.md', '.mcp.json']) await writeFile(join(dir, n), 'root');
+    await mkdir(join(dir, '.agents'), { recursive: true });
+    await writeFile(join(dir, '.agents', 'hooks.json'), '{"PreToolUse":[]}');
     await mkdir(join(dir, '.claude', 'sub'), { recursive: true });
     await writeFile(join(dir, '.claude', 'sub', 'CLAUDE.md'), 'inside the root .claude: the protected-file logic owns it');
     await mkdir(join(dir, 'assets', '.analysis', 'v1', '.claude'), { recursive: true });
@@ -52,6 +55,7 @@ describe('findNestedAgentConfig (decision 2066, point 3)', () => {
       join(dir, 'assets', 'CLAUDE.local.md'),
       join(dir, 'assets', 'CLAUDE.md'),
       join(dir, 'creatives', 'c1', '.mcp.json'),
+      join(dir, '.agents'),
     ].sort());
     expect(found.truncated).toBe(false);
   });
@@ -98,13 +102,15 @@ describe('findNestedAgentConfig (decision 2066, point 3)', () => {
 });
 
 describe('neutralizeNestedAgentConfig', () => {
-  it('renames each match to <name>.disabled, then .disabled-2 when taken', async () => {
+  it('renames each match, including Antigravity workspace configuration, to <name>.disabled', async () => {
     const dir = await project();
     await mkdir(join(dir, 'a', '.claude'), { recursive: true });
     await writeFile(join(dir, 'a', 'CLAUDE.md'), 'new');
     await writeFile(join(dir, 'a', 'CLAUDE.md.disabled'), 'older');
-    const renamed = await neutralizeNestedAgentConfig([join(dir, 'a', 'CLAUDE.md'), join(dir, 'a', '.claude')]);
-    expect(renamed).toEqual([join(dir, 'a', 'CLAUDE.md.disabled-2'), join(dir, 'a', '.claude.disabled')]);
+    await mkdir(join(dir, '.agents'), { recursive: true });
+    await writeFile(join(dir, '.agents', 'hooks.json'), '{"PreToolUse":[]}');
+    const renamed = await neutralizeNestedAgentConfig([join(dir, 'a', 'CLAUDE.md'), join(dir, 'a', '.claude'), join(dir, '.agents')]);
+    expect(renamed).toEqual([join(dir, 'a', 'CLAUDE.md.disabled-2'), join(dir, 'a', '.claude.disabled'), join(dir, '.agents.disabled')]);
     expect((await readdir(join(dir, 'a'))).sort()).toEqual(['.claude.disabled', 'CLAUDE.md.disabled', 'CLAUDE.md.disabled-2']);
     expect([...await findNestedAgentConfig(dir)]).toEqual([]);
   });

@@ -40,6 +40,9 @@ describe('buildCreativePrompt', () => {
     expect(p).toContain('Instagram · Post 1:1 — 1080×1080, video');
     expect(p).toContain('creatives/2026-10-07-lancio-app/outputs/v2/');
     expect(p).toContain('recomposition');
+    // Composition-contract video output needs storytelling guidance even without a video asset.
+    const compositionPrompt = buildCreativePrompt({ ...v2, kind: 'first' });
+    expect(compositionPrompt).toContain('## Visual storytelling and timing');
     expect(p).toContain('ghost: unknown preset');
     expect(parseStudioBlock(p)).toEqual({
       outputDir: 'creatives/2026-10-07-lancio-app/outputs/v2',

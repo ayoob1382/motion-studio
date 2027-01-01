@@ -4,7 +4,6 @@
  * active variants' directions as a reference not to copy, in a "Variant" section. Only grouped creatives get it: an old
  * creative's prompt is byte-identical to the one before phase 15 (golden hashes taken before the change).
  */
-import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_FORMATS, EMPTY_BRAND_KIT, type CreativeFile } from '@motion-studio/shared';
 import { buildCreativePrompt } from '../src/creatives/prompt.ts';
@@ -20,7 +19,6 @@ const creative: CreativeFile = {
 };
 const context = { kit: EMPTY_BRAND_KIT, hasGuidelines: false, assets: 0, references: 0, codebases: [], missingCodebases: [], tools: ['- tts: voice-over (ready)'] };
 const base = { slug: 'lancio-app', creative, presets: DEFAULT_FORMATS, version: 1, locale: 'it' as const, context };
-const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 
 describe('variant prompt', () => {
   it('a variant\'s first turn and its requests carry its direction and the others\' as "do not copy"', () => {
@@ -43,12 +41,12 @@ describe('variant prompt', () => {
     expect(buildCreativePrompt({ ...base, kind: 'fix', problems: ['x'], variant })).not.toContain('## Variant');
   });
 
-  it('an old creative\'s prompt is byte-identical (no variant section)', () => {
-    const first = buildCreativePrompt({ ...base, kind: 'first' });
-    const iteration = buildCreativePrompt({ ...base, kind: 'iteration', userText: 'Logo più grande' });
-    expect(first).not.toContain('Variant');
-    expect(sha(first)).toBe(GOLDEN.first);
-    expect(sha(iteration)).toBe(GOLDEN.iteration);
+  it('adds video storytelling only when a video format is targeted', () => {
+    const video = buildCreativePrompt({ ...base, kind: 'first' });
+    const still = buildCreativePrompt({ ...base, kind: 'first', formats: ['web-banner-300x250'] });
+    expect(video).not.toContain('## Variant');
+    expect(video).toContain('## Visual storytelling and timing');
+    expect(still).not.toContain('## Visual storytelling and timing');
   });
 });
 
@@ -79,8 +77,3 @@ describe('variant prompt in a real turn', () => {
   });
 });
 
-/** sha256 of the prompts above, computed on the code before phase 15 Task 3; decision 1232 (report 38) added the no will-change line. */
-const GOLDEN = {
-  first: '11ef06e09a64c4cffb5994db4f91b288475db0c06dc3166aa508669e66906e40',
-  iteration: 'abbcc107384cb1e091caf3564571d3d465780bd220453f7135ec96eb89330af6',
-};

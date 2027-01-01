@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Test double for the `claude` CLI. Scenario via FAKE_CLAUDE_SCENARIO: ok | tool | usage_stream | crash | hang | hang_ignore_term | garbage | error_result | leak_fd | render | render_missing_once | render_never | render_then_crash | render_touch | brand | brand_invalid | brand_many_dropped | brand_big_guidelines | brand_symlink_summary | brand_outside_assets | brand_mixed | composition | composition_invalid | composition_layer | composition_edit
-// Output contract v2 (Task 5b): `composition` writes a valid composition folder per format of the block (shapes only, two
-// scenes; a still for image formats), tagged with FAKE_CLAUDE_COMP_TAG (default: the version folder, so every turn differs);
+// Output contract v2 (Task 5b): `composition` writes a valid composition folder per format of the block, tagged with
+// FAKE_CLAUDE_COMP_TAG (default: the version folder, so every turn differs). The default fixture is deliberately simple;
+// FAKE_CLAUDE_STORY_COMPOSITION=1 opts into a three-scene seed→roots→sprout educational sequence for the real-render test.
 // `composition_invalid` writes an invalid one (fps 7) on the first attempt and a valid one in the fix attempt
 // (FAKE_CLAUDE_ALWAYS_INVALID=1: every attempt); `composition_layer` adds an html layer that calls fetch (advisory warning).
 // FAKE_CLAUDE_NO_SCENES=1: compositions without scenes (normalisation adds one). FAKE_CLAUDE_SYMLINKS=<json [[name, target], …]>:
@@ -111,7 +112,69 @@ rl.once('line', async (line) => {
       let duration = still ? 0 : (process.env.FAKE_CLAUDE_DURATION ? Number(process.env.FAKE_CLAUDE_DURATION) : (block.durationSec ?? 10));
       if (f.maxDurationSec) duration = Math.min(duration, f.maxDurationSec);
       const half = Math.round(duration * 5) / 10;
+      if (process.env.FAKE_CLAUDE_STORY_COMPOSITION && !still) {
+        const storyFonts = process.env.FAKE_CLAUDE_FONT ? [{ family: 'Mono', src: 'assets/Mono.woff2', weight: 700 }] : [];
+        if (storyFonts.length) { mkdirSync(join(dir, 'assets'), { recursive: true }); copyFileSync(process.env.FAKE_CLAUDE_FONT, join(dir, 'assets', 'Mono.woff2')); }
+        const third = Math.round((duration / 3) * 100) / 100;
+        const storyScenes = [
+          { id: 'voice', name: 'Voice waveform', start: 0, duration: third },
+          { id: 'caption', name: 'Spoken caption', start: third, duration: third },
+          { id: 'sync', name: 'Aligned timeline', start: third * 2, duration: Math.round((duration - third * 2) * 100) / 100 },
+        ];
+        const centerX = Math.round(f.width / 2);
+        const centerY = Math.round(f.height * 0.48);
+        const visualClips = [
+          { id: 'background', name: 'Deep navy background', type: 'shape', start: 0, duration, props: { x: 0, y: 0, width: f.width, height: f.height, fill: '#101827' } },
+          ...Array.from({ length: 9 }, (_, i) => ({
+            id: `wave-${i}`, name: 'Voice waveform bar', type: 'shape', scene: 'voice', start: 0.04 * i, duration: third - 0.04 * i,
+            props: { x: centerX - 150 + i * 36, y: centerY - (18 + (i % 4) * 13), width: 12, height: 36 + (i % 4) * 26, radius: 6, fill: i % 2 ? '#5bd18b' : '#70c8ff' },
+            animations: [{ preset: 'popIn', duration: 0.28 }],
+          })),
+          { id: 'caption-card', name: 'Caption card', type: 'shape', scene: 'caption', start: third, duration: third, props: { x: 54, y: centerY - 38, width: f.width - 108, height: 76, radius: 12, fill: '#26364c' }, animations: [{ preset: 'slideUp', duration: 0.28 }] },
+          { id: 'caption-accent', name: 'Caption accent', type: 'shape', scene: 'caption', start: third + 0.08, duration: third - 0.08, props: { x: 54, y: centerY - 38, width: 8, height: 76, radius: 4, fill: '#5bd18b' }, animations: [{ preset: 'fadeIn', duration: 0.2 }] },
+          { id: 'audio-line', name: 'Audio timeline', type: 'shape', scene: 'sync', start: third * 2, duration: third, props: { x: 70, y: centerY - 28, width: f.width - 140, height: 14, radius: 7, fill: '#70c8ff' }, animations: [{ preset: 'slideRight', duration: 0.32 }] },
+          { id: 'subtitle-line', name: 'Subtitle timeline', type: 'shape', scene: 'sync', start: third * 2 + 0.08, duration: third - 0.08, props: { x: 70, y: centerY + 28, width: f.width - 140, height: 14, radius: 7, fill: '#5bd18b' }, animations: [{ preset: 'slideRight', duration: 0.32 }] },
+          { id: 'playhead', name: 'Synchronized playhead', type: 'shape', scene: 'sync', start: third * 2, duration: third, props: { x: 70, y: centerY - 48, width: 5, height: 110, radius: 2, fill: '#ffffff' }, animations: [{ prop: 'x', from: 70, to: f.width - 75, duration: third, ease: 'linear' }] },
+        ];
+        const textClips = [
+          { id: 'voice-title', type: 'text', scene: 'voice', start: 0.03, duration: third - 0.03, props: { x: 20, y: 18, width: f.width - 40, height: 42, text: '1. VOICE', fontFamily: 'Mono', fontSize: 25, fontWeight: 700, color: '#ffffff', align: 'center' }, animations: [{ preset: 'slideUp', duration: 0.28 }] },
+          { id: 'voice-note', type: 'text', scene: 'voice', start: 0.12, duration: third - 0.12, props: { x: 24, y: 62, width: f.width - 48, height: 30, text: 'A spoken sentence becomes audio', fontFamily: 'Mono', fontSize: 14, color: '#dce6f2', align: 'center' } },
+          { id: 'caption-title', type: 'text', scene: 'caption', start: third + 0.03, duration: third - 0.03, props: { x: 20, y: 18, width: f.width - 40, height: 42, text: '2. CAPTION', fontFamily: 'Mono', fontSize: 25, fontWeight: 700, color: '#ffffff', align: 'center' }, animations: [{ preset: 'slideUp', duration: 0.28 }] },
+          { id: 'caption-note', type: 'text', scene: 'caption', start: third + 0.12, duration: third - 0.12, props: { x: 64, y: centerY - 24, width: f.width - 128, height: 48, text: 'LIVE CAPTION', fontFamily: 'Mono', fontSize: 17, color: '#ffffff', align: 'center' } },
+          { id: 'sync-title', type: 'text', scene: 'sync', start: third * 2 + 0.03, duration: third - 0.03, props: { x: 20, y: 18, width: f.width - 40, height: 42, text: '3. SYNC', fontFamily: 'Mono', fontSize: 25, fontWeight: 700, color: '#ffffff', align: 'center' }, animations: [{ preset: 'slideUp', duration: 0.28 }] },
+          { id: 'sync-note', type: 'text', scene: 'sync', start: third * 2 + 0.12, duration: third - 0.12, props: { x: 24, y: f.height - 48, width: f.width - 48, height: 26, text: 'Audio and text share one timeline', fontFamily: 'Mono', fontSize: 14, color: '#dce6f2', align: 'center' } },
+        ];
+        const storyComposition = {
+          $schema: 'motion-studio/composition@1', width: f.width, height: f.height, fps: 30, duration, background: '#101827', fonts: storyFonts,
+          scenes: storyScenes,
+          tracks: [
+            { id: 'visual', kind: 'visual', clips: visualClips },
+            { id: 'text', kind: 'text', clips: textClips },
+          ],
+        };
+        if (process.env.FAKE_CLAUDE_STORY_AV) {
+          mkdirSync(join(dir, 'assets'), { recursive: true });
+          const voice = join(dir, 'assets', 'voice.mp3');
+          // Reuse a bundled, playable speech sample (not a generated sine tone) for the audio→composition→MP4 test.
+          copyFileSync(process.env.FAKE_CLAUDE_VOICE_FILE ?? new URL('../../../../site/compositions/launch-16x9/assets/audio/vo-09.mp3', import.meta.url), voice);
+          storyComposition.tracks.push(
+            { id: 'voice-track', kind: 'audio', clips: [{ id: 'voice-over', type: 'audio', src: 'assets/voice.mp3', start: 0, duration: 2.09, role: 'voice', script: 'Subtitles stay in sync with the voice.' }] },
+            { id: 'subtitles', kind: 'subtitles', clips: [{ id: 'spoken-lines', type: 'subtitles', start: 0, duration, props: { fontSize: 20, fontWeight: 700, color: '#ffffff', align: 'center', position: 'bottom', margin: 18, maxWidth: 0.9, background: '#101827dd', boxPadding: 8, boxRadius: 6, entrance: 'fade', entranceSec: 0.12 } }] },
+          );
+        }
+        writeFileSync(join(dir, 'composition.json'), JSON.stringify(storyComposition, null, 2));
+        continue;
+      }
       const clips = [{ id: 'bg', name: `${tag}`, type: 'shape', start: 0, duration, props: { x: 0, y: 0, width: f.width, height: f.height, fill: '#2060c0' } }];
+      // Opt-in visual fixture for the agent→renderer integration test: moving, contrasting foreground shapes.
+      // Keep the default fixture unchanged for tests that exercise composition contracts rather than visual output.
+      if (process.env.FAKE_CLAUDE_RICH_COMPOSITION && !still) {
+        clips.splice(0, clips.length,
+          { id: 'bg', name: 'Dark background', type: 'shape', start: 0, duration, props: { x: 0, y: 0, width: f.width, height: f.height, fill: '#101827' } },
+          { id: 'orbit', name: 'Moving cyan circle', type: 'shape', start: 0, duration, props: { x: 24, y: Math.round(f.height * 0.38), width: 44, height: 44, radius: 22, fill: '#36c5f0' }, animations: [{ preset: 'popIn', duration: 0.6 }, { prop: 'x', from: 24, to: Math.round(f.width * 0.55), duration }] },
+          { id: 'accent', name: 'Orange accent', type: 'shape', start: half, duration: Math.max(0.1, duration - half), props: { x: Math.round(f.width * 0.72), y: Math.round(f.height * 0.4), width: 38, height: 38, radius: 8, fill: '#ff9f43' }, animations: [{ preset: 'slideLeft', duration: 0.8 }, { preset: 'popIn', duration: 0.5 }] },
+        );
+      }
       if (mode === 'layer') {
         mkdirSync(join(dir, 'layers'), { recursive: true });
         writeFileSync(join(dir, 'layers', 'fx.html'), '<!doctype html><html><body><script>\nfetch("https://example.com/data.json");\n</script></body></html>');

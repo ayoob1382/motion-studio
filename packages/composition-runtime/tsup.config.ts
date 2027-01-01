@@ -1,5 +1,6 @@
 import { copyFileSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, type Options } from 'tsup';
 
 /**
@@ -11,7 +12,7 @@ import { defineConfig, type Options } from 'tsup';
  * Exported as a function so the integration tests build the same bundle into a temporary folder.
  */
 export function runtimeBuildOptions(outDir: string): Options {
-  const here = import.meta.dirname;
+  const here = dirname(fileURLToPath(import.meta.url));
   return {
     entry: { runtime: join(here, 'src/entry/runtime.ts'), layer: join(here, 'src/entry/layer.ts'), clock: join(here, 'src/entry/clock.ts'), preview: join(here, 'src/entry/preview.ts') },
     outDir,
@@ -23,7 +24,7 @@ export function runtimeBuildOptions(outDir: string): Options {
     clean: true,
     splitting: false,
     dts: false,
-    silent: true,
+    silent: false,
     outExtension: () => ({ js: '.js' }),
     async onSuccess() {
       mkdirSync(outDir, { recursive: true });

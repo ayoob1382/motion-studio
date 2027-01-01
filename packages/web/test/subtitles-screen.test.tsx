@@ -1,6 +1,6 @@
 // The subtitle editor screen (Task 12, spec §6.3, layout B): the player on the left with the editor's caption, the list of
 // lines on the right (times, text, warnings, actions, "+ Riga", find and replace), the keyboard and the downloads.
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CreativeDetail, SubtitleCue, VersionEntry } from '@motion-studio/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -136,7 +136,7 @@ beforeEach(() => {
   TRACK = false;
   playerSubtitles.length = 0;
 });
-afterEach(() => { vi.clearAllMocks(); __resetPreviewSessions(); });
+afterEach(() => { cleanup(); __resetPreviewSessions(); vi.clearAllMocks(); });
 
 describe('the subtitle editor screen (Task 12)', () => {
   it('report 72: back goes to the video editor when it was opened from there, else to the creative', async () => {

@@ -26,6 +26,7 @@ describe('localizationSchema', () => {
     const { fit: _fit, ...noFit } = base;
     expect(localizationSchema.safeParse(noFit).success).toBe(false);
     expect(localizationSchema.safeParse({ ...base, locale: 'ar' }).success).toBe(false);
+    expect(localizationSchema.safeParse({ ...base, locale: 'fa' }).success).toBe(true);
     expect(localizationSchema.safeParse({ ...base, instanceId: 'x@1' }).success).toBe(false);
     expect(localizationSchema.safeParse({ ...base, $schema: 'other' }).success).toBe(false);
   });
@@ -45,11 +46,12 @@ describe('localizationSchema', () => {
 });
 
 describe('locales', () => {
-  it('is a curated left-to-right list with the required languages', () => {
+  it('is a curated locale list with the required languages', () => {
     const tags: string[] = SUPPORTED_LOCALES.map((l) => l.tag);
-    for (const t of ['en', 'it', 'fr', 'de', 'es', 'pt', 'zh-Hans', 'zh-Hant', 'ja', 'ko', 'hi', 'th', 'vi', 'id', 'tr', 'ru', 'uk']) expect(tags).toContain(t);
+    for (const t of ['en', 'it', 'fr', 'de', 'es', 'pt', 'zh-Hans', 'zh-Hant', 'ja', 'ko', 'hi', 'th', 'vi', 'id', 'tr', 'ru', 'uk', 'fa']) expect(tags).toContain(t);
     expect(new Set(tags).size).toBe(tags.length);
-    expect(SUPPORTED_LOCALES.every((l) => !l.rtl)).toBe(true);
+    expect(SUPPORTED_LOCALES.find((l) => l.tag === 'fa')?.rtl).toBe(true);
+    expect(isRtlLocale('fa')).toBe(true);
     for (const r of RTL_LOCALES) { expect(tags).not.toContain(r); expect(isRtlLocale(r)).toBe(true); }
   });
   it('maps each non-latin/cyrillic/greek script to a Noto family', () => {
@@ -59,5 +61,6 @@ describe('locales', () => {
     }
     expect(FALLBACK_FONT_BY_SCRIPT.jp).toBe('Noto Sans JP');
     expect(FALLBACK_FONT_BY_SCRIPT['han-sc']).toBe('Noto Sans SC');
+    expect(FALLBACK_FONT_BY_SCRIPT.arabic).toBe('Noto Sans Arabic');
   });
 });

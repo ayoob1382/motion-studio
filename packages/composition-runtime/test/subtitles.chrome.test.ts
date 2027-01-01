@@ -25,13 +25,16 @@ const H = 1920;
 const SAFE = { top: 220, bottom: 300, left: 60, right: 120 };
 const MARGIN = 120;
 const SUBS: RuntimeSubtitles = {
-  lang: 'it',
-  cues: [{ start: 1000, end: 3500, text: 'Motion Studio disegna\ni sottotitoli', words: [
-    { start: 1000, end: 1400, text: 'Motion' }, { start: 1400, end: 1800, text: 'Studio' }, { start: 1900, end: 2400, text: 'disegna' },
-    { start: 2500, end: 2700, text: 'i' }, { start: 2700, end: 3400, text: 'sottotitoli' },
-  ] },
-  // Taller than the lane (17 lines of 64 px): it may give up the margin, never cross the top safe edge.
-  { start: 3600, end: 4000, text: Array.from({ length: 17 }, () => 'ab').join('\n') }],
+  lang: 'fa',
+  cues: [
+    { start: 1000, end: 3500, text: 'سلام فراچی،\nبه دنیای موشن گرافیک خوش آمدید', words: [
+      { start: 1000, end: 1400, text: 'سلام' }, { start: 1400, end: 1800, text: 'فراچی،' }, { start: 1800, end: 1900, text: 'به' },
+      { start: 1900, end: 2400, text: 'دنیای' }, { start: 2500, end: 2700, text: 'موشن' }, { start: 2700, end: 3100, text: 'گرافیک' },
+      { start: 3100, end: 3300, text: 'خوش' }, { start: 3300, end: 3500, text: 'آمدید' },
+    ] },
+    // Taller than the lane (17 lines of 64 px): it may give up the margin, never cross the top safe edge.
+    { start: 3600, end: 4000, text: Array.from({ length: 17 }, () => 'ab').join('\n') },
+  ],
 };
 
 describe.skipIf(!chrome)('drawn subtitles in Chrome', () => {
@@ -47,9 +50,11 @@ describe.skipIf(!chrome)('drawn subtitles in Chrome', () => {
     mkdirSync(join(dir, 'assets'), { recursive: true });
     copyFileSync(FONT, join(dir, 'assets', 'mono.woff2'));
     writeFileSync(join(dir, 'composition.json'), JSON.stringify({
-      $schema: 'motion-studio/composition@1', width: W, height: H, fps: 30, duration: 4, background: '#1e3a5f',
-      fonts: [{ family: 'Mono', src: 'assets/mono.woff2' }], scenes: [{ id: 'all', start: 0, duration: 4 }],
-      tracks: [{ id: 'subs', kind: 'subtitles', clips: [{ id: 'subs', type: 'subtitles', start: 0, duration: 4, props: {
+      $schema: 'motion-studio/composition@1', width: W, height: H, fps: 30, duration: 5, background: '#1e3a5f',
+      fonts: [{ family: 'Mono', src: 'assets/mono.woff2' }], scenes: [{ id: 'all', start: 0, duration: 5 }],
+      tracks: [
+        { id: 'visual', kind: 'visual', clips: [{ id: 'rtl-title', type: 'text', start: 4, duration: 1, props: { x: 80, y: 120, width: 900, height: 100, text: 'سلام فراچی', fontSize: 64, color: '#ffffff', align: 'right' } }] },
+        { id: 'subs', kind: 'subtitles', clips: [{ id: 'subs', type: 'subtitles', start: 0, duration: 5, props: {
         fontSize: 64, fontWeight: 'bold', color: '#ffffff', position: 'bottom', margin: MARGIN, maxWidth: 0.86, align: 'center',
         background: '#000000b3', boxPadding: 20, boxRadius: 16, outlineColor: '#000000', outlineWidth: 2, shadow: true,
         entrance: 'pop', entranceSec: 0.2, highlight: { color: '#ffd400' },
@@ -73,16 +78,18 @@ describe.skipIf(!chrome)('drawn subtitles in Chrome', () => {
       expect(info.errors).toEqual([]);
       expect(await page.eval('document.querySelector(".ms-subs").style.display')).toBe('none'); // t = 0: no cue
       await page.eval('window.__ms.seek(2)');
-      const r = await page.eval<{ top: number; bottom: number; left: number; right: number; width: number; widest: number; text: string; on: string[]; font: boolean }>(`(() => {
+      const r = await page.eval<{ top: number; bottom: number; left: number; right: number; width: number; widest: number; text: string; on: string[]; font: boolean; direction: string }>(`(() => {
         const b = document.querySelector('.ms-subs-box').getBoundingClientRect();
         const range = document.createRange(); range.selectNodeContents(document.querySelector('.ms-subs-box'));
         const lines = new Map(); for (const q of range.getClientRects()) { if (!q.width) continue; const k = Math.round(q.top + q.height / 2); const l = [...lines.keys()].find((m) => Math.abs(m - k) < q.height / 2) ?? k; const v = lines.get(l) ?? [Infinity, -Infinity]; lines.set(l, [Math.min(v[0], q.left), Math.max(v[1], q.right)]); }
         const widest = Math.max(...[...lines.values()].map(([a, z]) => z - a));
         return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, width: b.width, widest, text: document.querySelector('.ms-subs').textContent,
+          direction: getComputedStyle(document.querySelector('.ms-subs-box')).direction,
           on: [...document.querySelectorAll('[data-ms-word][data-on="true"]')].map((s) => s.textContent), font: document.fonts.check('bold 64px Mono') };
       })()`);
-      expect(r.text).toBe('Motion Studio disegna\ni sottotitoli');
-      expect(r.on).toEqual(['disegna']);
+      expect(r.text).toBe('سلام فراچی،\nبه دنیای موشن گرافیک خوش آمدید');
+      expect(r.on).toEqual(['دنیای']);
+      expect(r.direction).toBe('rtl');
       expect(r.font).toBe(true);
       expect(r.bottom).toBeLessThanOrEqual(H - SAFE.bottom - MARGIN + 0.5);
       expect(r.bottom).toBeGreaterThan(H - SAFE.bottom - MARGIN - 2); // on the edge, not floating
@@ -112,6 +119,14 @@ describe.skipIf(!chrome)('drawn subtitles in Chrome', () => {
       expect(tall.bottom - tall.top).toBeGreaterThan(H - SAFE.top - SAFE.bottom - MARGIN);
       expect(tall.top).toBeGreaterThanOrEqual(SAFE.top - 0.5);
       expect(tall.bottom).toBeLessThanOrEqual(H - SAFE.bottom + 0.5);
+      // Persian subtitles and ordinary text clips must both resolve to RTL in real Chrome.
+      await page.eval('window.__ms.seek(4.5)');
+      const rtl = await page.eval<{ textDirection: string; text: string }>(`(() => ({
+        textDirection: getComputedStyle(document.querySelector('[data-clip-id="rtl-title"] .ms-content')).direction,
+        text: document.querySelector('[data-clip-id="rtl-title"] .ms-content').textContent,
+      }))()`);
+      expect(rtl.textDirection).toBe('rtl');
+      expect(rtl.text).toBe('سلام فراچی');
     } finally {
       await page.close();
     }

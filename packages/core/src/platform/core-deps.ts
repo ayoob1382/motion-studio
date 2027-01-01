@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { parseClaudeVersion } from '../agent/agent-capabilities.ts';
 import { ClaudeCodeRunner } from '../agent/claude-code-runner.ts';
+import type { AgentRunner } from '../agent/runner.ts';
 import { cachedSandboxDetection } from '../agent/sandbox.ts';
 import { readBilling, runDoctor } from '../doctor.ts';
 import { execCommand } from '../exec.ts';
@@ -20,6 +21,8 @@ export interface SharedCoreDepsOptions {
   /** The server's data folder: Doctor checks, the tool folders on the PATH and the Chrome for Testing the renderer looks for. */
   configDir: string;
   claudeCommand: string[];
+  /** Provider-neutral override. Omitted keeps the existing Claude Code runner. */
+  agentRunner?: AgentRunner;
   mcpServerPath?: string;
 }
 
@@ -46,7 +49,7 @@ export async function createSharedCoreDeps(opts: SharedCoreDepsOptions): Promise
   const sandbox = cachedSandboxDetection();
   const deps: SharedCoreDeps = {
     git: new Git(),
-    runner: new ClaudeCodeRunner(claudeCommand),
+    runner: opts.agentRunner ?? new ClaudeCodeRunner(claudeCommand),
     mcpCommand, sandbox,
     doctor: async (extra) => { await toolPath(); await media.refresh(); return runDoctor({ exec: execCommand, claudeCommand, sandbox: extra.sandbox, workspacePath: extra.workspacePath ?? null, configDir, home: homedir(), ffmpegInfo: () => findFfmpeg(), ...(extra.agentOptIn ? { agentOptIn: extra.agentOptIn } : {}), ...(extra.claudeAccounts ? { claudeAccounts: extra.claudeAccounts } : {}) }); },
     // Phase 13: `claude --version` for the capability table (cached by the server).

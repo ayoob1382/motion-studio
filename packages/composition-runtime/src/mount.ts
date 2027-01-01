@@ -358,6 +358,8 @@ export function mount(root: HTMLElement, composition: Composition, opts: MountOp
         const family = tp.fontFamily ?? defaultFamily;
         checkFamily(family, 'text', clip.id);
         content.textContent = tp.text;
+        // Let the browser's Unicode bidi algorithm choose direction from the first strong character (e.g. Persian/Arabic).
+        content.dir = 'auto';
         Object.assign(content.style, {
           fontFamily: fontChain(family),
           fontSize: `${tp.fontSize ?? 48}px`, fontWeight: String(tp.fontWeight ?? 'normal'), color: tp.color ?? '#ffffff',

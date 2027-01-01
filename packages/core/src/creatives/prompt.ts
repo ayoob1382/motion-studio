@@ -247,9 +247,7 @@ export function quotePromptString(s: string): string {
   return JSON.stringify(s).replace(/[\u007f-\u009f\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 }
 
-/** Report 79: the section listing the library files attached to a message (project paths, quoted, with their kind). */
-export function attachedFilesSection(paths: readonly string[] | undefined): string[] {
-  if (!paths?.length) return [];
+/** Report 79: the section listing the library files attached to a message (project paths, quoted, with their kind). */export function attachedFilesSection(paths: readonly string[] | undefined): string[] {  if (!paths?.length) return [];
   return [
     '## Attached files',
     'The user attached these files in the project Assets to the message (project paths). Open them and use them as the request says:',
@@ -350,6 +348,21 @@ export function pinLine(p: Pin): string {
  * The composition format in short (the full JSON Schema is `.studio/composition.schema.json`, about 27 KB, so it is not
  * inlined). The examples are minimal and valid; `.studio/context.md` has more.
  */
+export const VIDEO_STORYTELLING_SECTION = [
+  '## Visual storytelling and timing',
+  '- Treat the brief as a story, not a collection of decorative shapes. Before building, identify the narration or key message, split it into clear beats, and assign each beat to a scene with a beginning, visual explanation and hand-off to the next scene.',
+  '- Before composing, make a private phrase-to-visual map for every narration beat: exact spoken phrase → visible entity/action → intended viewer inference. Give each beat one visual thesis that can be understood with audio muted and captions hidden; captions alone never count as the explanation.',
+  '- Every scene and every important visual change must communicate the specific idea being spoken at that moment. Choose visuals that explain the nouns, actions, comparisons, scale or cause-and-effect; do not use unrelated stock imagery, random circles or generic motion as filler.',
+  '- Make scene changes intentional: use a clear visual transition or a meaningful change in composition, not abrupt unrelated cuts. Vary scale, position and visual structure across scenes while preserving a coherent palette and typography.',
+  '- Keep the visual timeline aligned to the final voice script: anchor each reveal or transformation to the phrase that introduces it, show a process while it is explained, and change or resolve the visual when the thought changes. Avoid showing a later concept early or leaving an unrelated image on screen.',
+  '- For every spoken beat, record its actual start/end interval from the voice clip and keep its explanatory visual active in that interval. Do not divide one short sentence into several unrelated scenes merely to fill the duration; use multiple scenes only when the spoken idea itself contains a sequence, comparison or clear change, and time each visual beat to the words that introduce it.',
+  '- Use on-screen text as concise labels or emphasis, not as a wall of narration. Keep it readable at the target format, use declared bundled fonts, respect safe zones, and show each line long enough to read.',
+  '- If the brief requests narration or voice-over, create or use the actual voice asset through the available Motion Studio voice tools, put it on an audio track with role "voice", and set its script to the words actually spoken. Do not invent a voice clip or claim synchronization without a real audio asset.',
+  '- If subtitles are requested or available, keep subtitle cues aligned to the voice timing; do not duplicate the full subtitle sentence as large decorative text. Leave space for subtitles in the visual layout.',
+  '- Animate objects with a clear purpose and readable path. When the explanation describes a process, change, movement or relationship, show that change directly with meaningful object/diagram state changes; a still image with only pan/zoom is not a substitute. Keep objects inside the frame and away from important text; avoid overlaps, clipping and motion that finishes before its explanation.',
+  '- Prefer a small number of strong, distinct visual ideas over repeated loops, repeated scene templates or effects that add movement without explaining the message.',
+];
+
 export const COMPOSITION_SECTION = [
   '## What to deliver: compositions (never rendered media)',
   '- For each format, write a composition folder `<outputs>/compositions/<format-id>/` with `composition.json`, plus `assets/` (images, video, audio, fonts, SVG) and `layers/` (html layers) when used. Motion Studio validates it, shows a live preview and renders the final video or image itself, on demand.',
@@ -487,8 +500,7 @@ function unreadMessagesSection(live: NonNullable<PromptInput['liveMessages']>): 
 /** Phase 13: the redirect message, verbatim and delimited as the user's words (F4). */
 /**
  * Final wave Q3: the redirect as written into the SAME run after an acknowledged interrupt (interrupt capability on). The
- * step in progress was cut short exactly as on the fallback path, so the partial-files note comes first, then the user's
- * words delimited as theirs (and their pinned comments).
+ * step in progress was cut short exactly as on the fallback path, so the partial-files note comes first, then the user's * words delimited as theirs (and their pinned comments).
  */
 export function interruptedRedirectText(note: string, text: string, pins: readonly Pin[]): string {
   return [
@@ -497,8 +509,7 @@ export function interruptedRedirectText(note: string, text: string, pins: readon
     USER_REQUEST_OPEN,
     ...(text ? [defuseTags(text)] : []),
     ...(pins.length ? ['Pinned comments:', ...pins.map((p) => defuseTags(pinLine(p)))] : []),
-    USER_REQUEST_CLOSE,
-  ].join('\n');
+    USER_REQUEST_CLOSE,  ].join('\n');
 }
 
 function redirectSection(text: string, pins: Pin[] | undefined): string[] {
@@ -738,8 +749,7 @@ export function buildCreativePrompt(i: PromptInput): string {
   const { locale } = i;
   const contract = i.contract ?? 'compositions';
   const { brief } = i.creative;
-  const base = `creatives/${i.slug}`;
-  const outputDir = `${base}/outputs/v${i.version}`;
+  const base = `creatives/${i.slug}`;  const outputDir = `${base}/outputs/v${i.version}`;
   const targets = i.formats ?? brief.formats;
   const known = targets.map((id) => [id, findPreset(i.presets, id)] as const);
   const othersKept = brief.formats.some((id) => !targets.includes(id));
@@ -747,8 +757,7 @@ export function buildCreativePrompt(i: PromptInput): string {
   // agent's own name (report 55) said so, any other label as before.
   const nameOf = (id: string) => {
     const own = brief.formatLabels?.[id];
-    const name = formatDisplayName(i.presets, id, 'en');
-    const agents = agentNamedLabel(brief, id) !== null;
+    const name = formatDisplayName(i.presets, id, 'en');    const agents = agentNamedLabel(brief, id) !== null;
     return own ? `${name}, ${agents ? 'named' : 'labelled'} ${quotePromptString(oneLine(own, 60))}${agents ? ' by you' : ''}` : name;
   };
   // Instances of one preset in the same turn are separate designs, said once per preset (Phase 12).
@@ -842,6 +851,7 @@ export function buildCreativePrompt(i: PromptInput): string {
       ...(brief.storePack && i.kind !== 'fix' && i.kind !== 'redirect' ? ['', ...storePackPromptSection(brief.storePack)] : []),
       ...(identityKinds.size > 0 ? ['', ...identityPromptSection(identityKinds, brief.identity, (i.context?.kit.logos.length ?? 0) > 0, known.filter(([, p]) => p?.identity === 'logo').map(([id]) => id), !!i.variant)] : []),
       '', ...COMPOSITION_SECTION,
+      ...(block.formats.some((format) => format.kind === 'video') || known.some(([, p]) => p?.kind === 'video') ? ['', ...VIDEO_STORYTELLING_SECTION] : []),
       ...(i.sandboxed ? ['', ...SANDBOX_SECTION_COMPOSITIONS] : []),
       '', '## Where to work',
       `- Workspace: ${base}/work/ (sources, scripts, drafts)`,

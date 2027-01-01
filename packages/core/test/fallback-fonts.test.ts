@@ -65,6 +65,12 @@ describe('ensureFallbackFont', () => {
     expect((await ensureFallbackFont(project(), 'ko', new AbortController().signal))!.family).toBe('Noto Sans KR');
   });
 
+  it('downloads Noto Sans Arabic as the Persian fallback font', async () => {
+    const fa = await ensureFallbackFont(project(), 'fa', new AbortController().signal);
+    expect(fa).toEqual({ family: 'Noto Sans Arabic', files: ['assets/fonts/NotoSansArabic-400.ttf', 'assets/fonts/NotoSansArabic-700.ttf'], installed: true });
+    for (const f of fa!.files) expect(existsSync(join(projectDir, f))).toBe(true);
+  });
+
   it('offline: FallbackFontUnavailable, nothing left in the project', async () => {
     offline = true;
     await expect(ensureFallbackFont(project(), 'th', new AbortController().signal)).rejects.toBeInstanceOf(FallbackFontUnavailable);
