@@ -107,6 +107,8 @@ describe('neutralizeNestedAgentConfig', () => {
     await mkdir(join(dir, 'a', '.claude'), { recursive: true });
     await writeFile(join(dir, 'a', 'CLAUDE.md'), 'new');
     await writeFile(join(dir, 'a', 'CLAUDE.md.disabled'), 'older');
+    await mkdir(join(dir, '.agents'), { recursive: true });
+    await writeFile(join(dir, '.agents', 'hooks.json'), '{"PreToolUse":[]}');
     const renamed = await neutralizeNestedAgentConfig([join(dir, 'a', 'CLAUDE.md'), join(dir, 'a', '.claude'), join(dir, '.agents')]);
     expect(renamed).toEqual([join(dir, 'a', 'CLAUDE.md.disabled-2'), join(dir, 'a', '.claude.disabled'), join(dir, '.agents.disabled')]);
     expect((await readdir(join(dir, 'a'))).sort()).toEqual(['.claude.disabled', 'CLAUDE.md.disabled', 'CLAUDE.md.disabled-2']);
