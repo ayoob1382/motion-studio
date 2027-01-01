@@ -35,7 +35,12 @@ The change uses the launcher's existing fail-closed scan/neutralization path. CI
 
 ## MCP permission caveat
 
-Antigravity CLI issue #1450 reports an ACP version where MCP tool calls ran without a corresponding `session/request_permission` request, even in default mode. Therefore an ACP permission prompt cannot be the only authorization boundary.
+Antigravity CLI issues [#1450](https://github.com/google-antigravity/antigravity-cli/issues/1450) and [#2339](https://github.com/google-antigravity/antigravity-cli/issues/2339) report two relevant ACP permission failures:
+
+- MCP tool calls have run without a corresponding `session/request_permission` request, even in default mode.
+- In an ACP version, the built-in `run_command` tool wrote a file without a permission request even when `command(*)` was denied; the issue also reports that built-in tools cannot reliably be removed while retaining session MCP tools.
+
+These are upstream bug reports, not proof that every current CLI release has the same behavior. They are enough to prohibit relying on ACP permission callbacks or CLI permission rules as the sole security boundary. The CLI's terminal sandbox is documented as isolating terminal commands; it is not proof that all built-in ACP capabilities are disabled or that the whole Antigravity process is network-isolated.
 
 Any future runner must rely on all of the following together:
 
@@ -45,7 +50,7 @@ Any future runner must rely on all of the following together:
 4. Authenticated bridge checks and Motion Studio's ApprovalBroker for sensitive operations.
 5. Cancellation of every unknown, malformed, native shell, or otherwise unsupported ACP permission request.
 
-The CLI's settings are a defense in depth; the server-side allowlist and broker remain authoritative.
+The CLI's settings and ACP permission callback are defense in depth only. The server-side allowlist and broker remain authoritative. Any Antigravity tool that bypasses those server-side checks must have no direct project filesystem or privileged host capability to exploit.
 
 ## Isolation gate: still blocked
 
