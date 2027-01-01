@@ -851,7 +851,7 @@ export function buildCreativePrompt(i: PromptInput): string {
       ...(brief.storePack && i.kind !== 'fix' && i.kind !== 'redirect' ? ['', ...storePackPromptSection(brief.storePack)] : []),
       ...(identityKinds.size > 0 ? ['', ...identityPromptSection(identityKinds, brief.identity, (i.context?.kit.logos.length ?? 0) > 0, known.filter(([, p]) => p?.identity === 'logo').map(([id]) => id), !!i.variant)] : []),
       '', ...COMPOSITION_SECTION,
-      ...(known.some(([, p]) => p?.kind === 'video') ? ['', ...VIDEO_STORYTELLING_SECTION] : []),
+      ...(block.formats.some((format) => format.kind === 'video') || known.some(([, p]) => p?.kind === 'video') ? ['', ...VIDEO_STORYTELLING_SECTION] : []),
       ...(i.sandboxed ? ['', ...SANDBOX_SECTION_COMPOSITIONS] : []),
       '', '## Where to work',
       `- Workspace: ${base}/work/ (sources, scripts, drafts)`,
