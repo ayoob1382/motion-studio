@@ -6,6 +6,8 @@
  * and composition validation are performed through the launcher-scoped Studio MCP tools.
  */
 export interface AntigravitySessionSettings {
+  /** Force Request Review instead of Antigravity's account-dependent `auto` default. */
+  agentMode: '';
   enableTerminalSandbox: true;
   toolPermission: 'request-review';
   permissions: {
@@ -42,6 +44,7 @@ export function buildAntigravityStudioSettings(tools: readonly string[]): Antigr
   }
   const exactTools = [...tools].sort();
   return {
+    agentMode: '',
     enableTerminalSandbox: true,
     toolPermission: 'request-review',
     permissions: {
